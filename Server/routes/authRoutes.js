@@ -11,6 +11,7 @@ const {
 } = require("../controllers/authController");
 
 const authMiddleware = require("../middleware/authMiddleware");
+const roleMiddleware = require("../middleware/roleMiddleware");
 
 const {
     resumeUpload,
@@ -29,6 +30,7 @@ router.put("/profile", authMiddleware, updateProfile);
 router.put(
     "/upload-resume",
     authMiddleware,
+    roleMiddleware("student"),
     resumeUpload.single("resume"),
     uploadResume
 );

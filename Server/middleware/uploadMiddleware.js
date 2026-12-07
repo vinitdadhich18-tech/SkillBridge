@@ -1,13 +1,33 @@
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
 const multer = require("multer");
+
+const UPLOAD_DIR = path.resolve(__dirname, "..", "uploads");
+
+const MIME_EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png"
+};
 
 // Storage Configuration
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
-        cb(null, "uploads/");
+        try {
+            fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+            cb(null, UPLOAD_DIR);
+        } catch (error) {
+            cb(error);
+        }
     },
 
     filename: function (req, file, cb) {
-        cb(null, Date.now() + "-" + file.originalname);
+        const extFromMime = MIME_EXTENSIONS[file.mimetype];
+        const rawExt = path.extname(path.basename(file.originalname || "")).toLowerCase();
+        const safeExt = extFromMime || (rawExt.match(/^\.[a-z0-9]+$/) ? rawExt : "");
+        cb(null, `${Date.now()}-${crypto.randomUUID()}${safeExt}`);
     }
 });
 
@@ -15,11 +35,12 @@ const storage = multer.diskStorage({
 const resumeUpload = multer({
     storage,
     fileFilter: (req, file, cb) => {
-
         if (file.mimetype === "application/pdf") {
             cb(null, true);
         } else {
-            cb(new Error("Only PDF files are allowed!"), false);
+            const error = new Error("Only PDF files are allowed!");
+            error.statusCode = 400;
+            cb(error, false);
         }
     },
 
@@ -32,7 +53,6 @@ const resumeUpload = multer({
 const profileUpload = multer({
     storage,
     fileFilter: (req, file, cb) => {
-
         const allowedTypes = [
             "image/jpeg",
             "image/jpg",
@@ -42,7 +62,9 @@ const profileUpload = multer({
         if (allowedTypes.includes(file.mimetype)) {
             cb(null, true);
         } else {
-            cb(new Error("Only JPG, JPEG and PNG images are allowed!"), false);
+            const error = new Error("Only JPG, JPEG and PNG images are allowed!");
+            error.statusCode = 400;
+            cb(error, false);
         }
     },
 

@@ -3,10 +3,24 @@ const Job = require("../models/Job");
 
 const {
     createJobSchema,
-    updateJobSchema
+    updateJobSchema,
+    jobQuerySchema
 } = require("../validators/jobValidator");
 
 const calculateSkillMatch = require("../utils/skillMatcher");
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const validateObjectId = (id, res) => {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        res.status(400).json({
+            success: false,
+            message: "Invalid job ID"
+        });
+        return false;
+    }
+    return true;
+};
 
 // =========================
 // CREATE JOB
@@ -75,86 +89,82 @@ const createJob = async (req, res) => {
 
 const getAllJobs = async (req, res) => {
     try {
+        const queryResult = jobQuerySchema.safeParse(req.query);
+
+        if (!queryResult.success) {
+            return res.status(400).json({
+                success: false,
+                message: queryResult.error.issues[0].message
+            });
+        }
 
         const {
             search,
             location,
             jobType,
             experienceLevel,
-            page = 1,
-            limit = 10
-        } = req.query;
+            page,
+            limit
+        } = queryResult.data;
 
-
-        // Convert pagination values to numbers
-        const pageNumber = Math.max(parseInt(page) || 1, 1);
-        const limitNumber = Math.min(
-            Math.max(parseInt(limit) || 10, 1),
-            50
-        );
-
+        const pageNumber = page;
+        const limitNumber = Math.min(limit, 50);
 
         // Calculate how many documents to skip
         const skip = (pageNumber - 1) * limitNumber;
 
-
         // Build dynamic filter
         const filter = {};
 
-
-        // Search by title, company or description
+        // Search by title, company or description (regex-escaped)
         if (search) {
+            const safeSearch = escapeRegex(search);
             filter.$or = [
                 {
                     title: {
-                        $regex: search,
+                        $regex: safeSearch,
                         $options: "i"
                     }
                 },
                 {
                     company: {
-                        $regex: search,
+                        $regex: safeSearch,
                         $options: "i"
                     }
                 },
                 {
                     description: {
-                        $regex: search,
+                        $regex: safeSearch,
                         $options: "i"
                     }
                 }
             ];
         }
 
-
-        // Location filter
+        // Location filter (regex-escaped)
         if (location) {
             filter.location = {
-                $regex: location,
+                $regex: escapeRegex(location),
                 $options: "i"
             };
         }
-
 
         // Job type filter
         if (jobType) {
             filter.jobType = jobType;
         }
 
-
         // Experience level filter
         if (experienceLevel) {
             filter.experienceLevel = experienceLevel;
         }
 
-
         // Get total number of matching jobs
         const totalJobs = await Job.countDocuments(filter);
 
-
-        // Get paginated jobs
+        // Get paginated jobs (public response: expose only recruiter name, not email)
         const jobs = await Job.find(filter)
-            .populate("createdBy", "name email")
+            .populate("createdBy", "name")
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limitNumber);
@@ -208,16 +218,12 @@ const getJobById = async (req, res) => {
 
         const { id } = req.params;
 
-        // Check if the ID is a valid MongoDB ObjectId
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid job ID"
-            });
+        if (!validateObjectId(id, res)) {
+            return;
         }
 
         const job = await Job.findById(id)
-            .populate("createdBy", "name email");
+            .populate("createdBy", "name");
 
         if (!job) {
             return res.status(404).json({
@@ -270,7 +276,7 @@ const getRecommendedJobs = async (req, res) => {
         }
 
         const jobs = await Job.find()
-            .populate("createdBy", "name email")
+            .populate("createdBy", "name")
             .sort({ createdAt: -1 });
 
         const recommendedJobs = jobs
@@ -316,6 +322,9 @@ const getRecommendedJobs = async (req, res) => {
 
 const updateJob = async (req, res) => {
     try {
+        if (!validateObjectId(req.params.id, res)) {
+            return;
+        }
 
         // Validate request body
         const validationResult = updateJobSchema.safeParse(req.body);
@@ -353,7 +362,7 @@ const updateJob = async (req, res) => {
                 new: true,
                 runValidators: true
             }
-        ).populate("createdBy", "name email");
+        ).populate("createdBy", "name");
 
         return res.status(200).json({
             success: true,
@@ -379,6 +388,9 @@ const updateJob = async (req, res) => {
 
 const deleteJob = async (req, res) => {
     try {
+        if (!validateObjectId(req.params.id, res)) {
+            return;
+        }
 
         // Find the job
         const job = await Job.findById(req.params.id);

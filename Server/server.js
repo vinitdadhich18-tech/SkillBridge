@@ -2,6 +2,9 @@ const dotenv = require("dotenv");
 
 dotenv.config();
 
+const { validateStartupEnv } = require("./config/env");
+validateStartupEnv();
+
 const connectDB = require("./config/db");
 const app = require("./app");
 

@@ -329,6 +329,77 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.strictEqual(res.body.pagination.totalJobs, 51);
             assert.strictEqual(res.body.jobs.length, 50);
         });
+
+        it("Public job listing exposes recruiter name only and omits recruiter email", async () => {
+            await Job.create(getValidJobPayload({ title: "Public Sanitized Job", createdBy: recruiter._id }));
+
+            const res = await request(app).get("/api/jobs");
+
+            assert.strictEqual(res.status, 200);
+            assert.strictEqual(res.body.jobs.length, 1);
+            assert.strictEqual(res.body.jobs[0].createdBy.name, recruiter.name);
+            assert.strictEqual(res.body.jobs[0].createdBy.email, undefined);
+            assert.strictEqual(res.body.jobs[0].createdBy.password, undefined);
+        });
+
+        it("Invalid page and limit query parameters return HTTP 400", async () => {
+            const invalidQueries = [
+                "/api/jobs?page=0",
+                "/api/jobs?page=-1",
+                "/api/jobs?page=1.5",
+                "/api/jobs?page=abc",
+                "/api/jobs?limit=0",
+                "/api/jobs?limit=-5",
+                "/api/jobs?limit=abc"
+            ];
+
+            for (const queryUrl of invalidQueries) {
+                const res = await request(app).get(queryUrl);
+                assert.strictEqual(res.status, 400, `Expected 400 for ${queryUrl}`);
+                assert.strictEqual(res.body.success, false);
+            }
+        });
+
+        it("Invalid jobType or experienceLevel filter values return HTTP 400", async () => {
+            const resJobType = await request(app).get("/api/jobs?jobType=Freelance");
+            assert.strictEqual(resJobType.status, 400);
+            assert.strictEqual(resJobType.body.success, false);
+
+            const resExp = await request(app).get("/api/jobs?experienceLevel=10+Years");
+            assert.strictEqual(resExp.status, 400);
+            assert.strictEqual(resExp.body.success, false);
+        });
+
+        it("Special regex characters in search and location are safely escaped", async () => {
+            await Job.create(getValidJobPayload({
+                title: "C++ Systems Engineer [Core]",
+                location: "Austin (TX)",
+                createdBy: recruiter._id
+            }));
+
+            const resSearch = await request(app).get(`/api/jobs?search=${encodeURIComponent("C++")}`);
+            assert.strictEqual(resSearch.status, 200);
+            assert.strictEqual(resSearch.body.count, 1);
+
+            const resBracket = await request(app).get(`/api/jobs?search=${encodeURIComponent("[Core]")}`);
+            assert.strictEqual(resBracket.status, 200);
+            assert.strictEqual(resBracket.body.count, 1);
+
+            const resLocation = await request(app).get(`/api/jobs?location=${encodeURIComponent("(TX)")}`);
+            assert.strictEqual(resLocation.status, 200);
+            assert.strictEqual(resLocation.body.count, 1);
+        });
+
+        it("Empty result set returns HTTP 200 with zero count and empty array", async () => {
+            const res = await request(app).get("/api/jobs?search=NoMatchingJobTitleAnywhere");
+
+            assert.strictEqual(res.status, 200);
+            assert.strictEqual(res.body.success, true);
+            assert.strictEqual(res.body.count, 0);
+            assert.deepStrictEqual(res.body.jobs, []);
+            assert.strictEqual(res.body.pagination.totalJobs, 0);
+            assert.strictEqual(res.body.pagination.totalPages, 0);
+        });
     });
 
     // ==========================================
@@ -361,10 +432,11 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.strictEqual(res.body.job._id.toString(), job._id.toString());
             assert.strictEqual(res.body.job.title, "Principal Architect");
 
-            // Verify populated recruiter info
+            // Verify populated recruiter info (email and password must not be exposed publicly)
             assert.ok(res.body.job.createdBy);
             assert.strictEqual(res.body.job.createdBy.name, recruiter.name);
-            assert.strictEqual(res.body.job.createdBy.email, recruiter.email);
+            assert.strictEqual(res.body.job.createdBy.email, undefined);
+            assert.strictEqual(res.body.job.createdBy.password, undefined);
         });
 
         it("Malformed ObjectId returns HTTP 400", async () => {
@@ -477,6 +549,38 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.strictEqual(res.body.jobs[1].matchPercentage, 50);
 
             assert.ok(res.body.jobs[0].matchPercentage >= res.body.jobs[1].matchPercentage);
+            assert.strictEqual(res.body.jobs[0].createdBy.email, undefined);
+        });
+
+        it("Empty job collection returns HTTP 200 with zero count and empty jobs array", async () => {
+            const { token: studentToken } = await createTestUser({
+                role: "student",
+                skills: ["JavaScript"]
+            });
+
+            const res = await request(app)
+                .get("/api/jobs/recommended")
+                .set("Authorization", `Bearer ${studentToken}`);
+
+            assert.strictEqual(res.status, 200);
+            assert.strictEqual(res.body.success, true);
+            assert.strictEqual(res.body.count, 0);
+            assert.deepStrictEqual(res.body.jobs, []);
+        });
+
+        it("Deleted user with valid JWT returns HTTP 404", async () => {
+            const nonExistentId = new mongoose.Types.ObjectId();
+            const ghostToken = jwt.sign({ id: nonExistentId }, process.env.JWT_SECRET, {
+                expiresIn: "1h"
+            });
+
+            const res = await request(app)
+                .get("/api/jobs/recommended")
+                .set("Authorization", `Bearer ${ghostToken}`);
+
+            assert.strictEqual(res.status, 404);
+            assert.strictEqual(res.body.success, false);
+            assert.strictEqual(res.body.message, "User not found");
         });
     });
 
@@ -584,19 +688,15 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.ok(typeof res.body.message === "string");
         });
 
-        it("Malformed ObjectId returns HTTP 500 (KNOWN ISSUE: BE-07)", async () => {
-            // KNOWN ISSUE: BE-07
-            // updateJob does not validate if req.params.id is a valid ObjectId before calling
-            // Job.findById. Mongoose throws a CastError, which gets caught and returns HTTP 500
-            // instead of returning an HTTP 400 "Invalid job ID".
+        it("Malformed ObjectId returns HTTP 400", async () => {
             const res = await request(app)
                 .put("/api/jobs/malformed-object-id")
                 .set("Authorization", `Bearer ${ownerToken}`)
                 .send({ title: "Valid Title" });
 
-            assert.strictEqual(res.status, 500);
+            assert.strictEqual(res.status, 400);
             assert.strictEqual(res.body.success, false);
-            assert.strictEqual(res.body.message, "Internal Server Error");
+            assert.strictEqual(res.body.message, "Invalid job ID");
         });
     });
 
@@ -683,18 +783,14 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.strictEqual(res.body.message, "Job not found");
         });
 
-        it("Malformed ObjectId returns HTTP 500 (KNOWN ISSUE: BE-07)", async () => {
-            // KNOWN ISSUE: BE-07
-            // deleteJob does not validate if req.params.id is a valid ObjectId before calling
-            // Job.findById. Mongoose throws a CastError, which gets caught and returns HTTP 500
-            // instead of returning an HTTP 400 "Invalid job ID".
+        it("Malformed ObjectId returns HTTP 400", async () => {
             const res = await request(app)
                 .delete("/api/jobs/malformed-object-id")
                 .set("Authorization", `Bearer ${ownerToken}`);
 
-            assert.strictEqual(res.status, 500);
+            assert.strictEqual(res.status, 400);
             assert.strictEqual(res.body.success, false);
-            assert.strictEqual(res.body.message, "Internal Server Error");
+            assert.strictEqual(res.body.message, "Invalid job ID");
         });
     });
 });

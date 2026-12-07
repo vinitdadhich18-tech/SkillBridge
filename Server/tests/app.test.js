@@ -229,3 +229,140 @@ describe("BE-01A: Baseline Express App & Test Infrastructure", () => {
         });
     });
 });
+
+describe("BE-02A: Global Middleware, CORS & Error Handling", () => {
+    const jwt = require("jsonwebtoken");
+    const mongoose = require("mongoose");
+
+    it("1. Unknown route returns structured JSON 404", async () => {
+        const res = await request(app).get("/api/nonexistent-route");
+        assert.strictEqual(res.status, 404);
+        assert.strictEqual(res.headers["content-type"].includes("application/json"), true);
+        assert.strictEqual(res.body.success, false);
+        assert.ok(typeof res.body.message === "string" && res.body.message.length > 0);
+    });
+
+    it("2. Malformed JSON returns structured JSON 400", async () => {
+        const res = await request(app)
+            .post("/api/auth/login")
+            .set("Content-Type", "application/json")
+            .send('{"email": "broken@example.com",');
+
+        assert.strictEqual(res.status, 400);
+        assert.strictEqual(res.headers["content-type"].includes("application/json"), true);
+        assert.deepStrictEqual(res.body, {
+            success: false,
+            message: "Invalid JSON payload"
+        });
+    });
+
+    it("3. CORS headers are returned for an allowed origin and omitted for disallowed origin", async () => {
+        const prevCorsOrigin = process.env.CORS_ORIGIN;
+        process.env.CORS_ORIGIN = "https://skillbridge.example.com";
+
+        try {
+            const allowedRes = await request(app)
+                .get("/")
+                .set("Origin", "https://skillbridge.example.com");
+
+            assert.strictEqual(allowedRes.status, 200);
+            assert.strictEqual(
+                allowedRes.headers["access-control-allow-origin"],
+                "https://skillbridge.example.com"
+            );
+            assert.strictEqual(allowedRes.headers["access-control-allow-credentials"], "true");
+
+            const disallowedRes = await request(app)
+                .get("/")
+                .set("Origin", "https://evil.example.com");
+
+            assert.strictEqual(disallowedRes.status, 200);
+            assert.strictEqual(disallowedRes.headers["access-control-allow-origin"], undefined);
+        } finally {
+            if (prevCorsOrigin === undefined) {
+                delete process.env.CORS_ORIGIN;
+            } else {
+                process.env.CORS_ORIGIN = prevCorsOrigin;
+            }
+        }
+    });
+
+    it("4. CORS preflight OPTIONS request succeeds with expected headers", async () => {
+        const prevCorsOrigin = process.env.CORS_ORIGIN;
+        process.env.CORS_ORIGIN = "http://localhost:5173";
+
+        try {
+            const res = await request(app)
+                .options("/api/jobs")
+                .set("Origin", "http://localhost:5173")
+                .set("Access-Control-Request-Method", "POST")
+                .set("Access-Control-Request-Headers", "Authorization, Content-Type");
+
+            assert.strictEqual(res.status, 204);
+            assert.strictEqual(res.headers["access-control-allow-origin"], "http://localhost:5173");
+            assert.ok(res.headers["access-control-allow-methods"].includes("POST"));
+            assert.ok(res.headers["access-control-allow-headers"].includes("Authorization"));
+        } finally {
+            if (prevCorsOrigin === undefined) {
+                delete process.env.CORS_ORIGIN;
+            } else {
+                process.env.CORS_ORIGIN = prevCorsOrigin;
+            }
+        }
+    });
+
+    it("5. Multer file-filter, unexpected-field, and file-size errors return structured JSON 400", async () => {
+        const token = jwt.sign(
+            { id: new mongoose.Types.ObjectId().toString() },
+            process.env.JWT_SECRET,
+            { expiresIn: "1h" }
+        );
+
+        // Wrong file type on profile picture upload (non-image)
+        const wrongTypeRes = await request(app)
+            .put("/api/auth/upload-profile-picture")
+            .set("Authorization", `Bearer ${token}`)
+            .attach("profilePicture", Buffer.from("not an image"), {
+                filename: "avatar.txt",
+                contentType: "text/plain"
+            });
+
+        assert.strictEqual(wrongTypeRes.status, 400);
+        assert.strictEqual(wrongTypeRes.headers["content-type"].includes("application/json"), true);
+        assert.deepStrictEqual(wrongTypeRes.body, {
+            success: false,
+            message: "Only JPG, JPEG and PNG images are allowed!"
+        });
+
+        // Unexpected field name
+        const wrongFieldRes = await request(app)
+            .put("/api/auth/upload-profile-picture")
+            .set("Authorization", `Bearer ${token}`)
+            .attach("wrongField", Buffer.from([0x89, 0x50, 0x4e, 0x47]), {
+                filename: "avatar.png",
+                contentType: "image/png"
+            });
+
+        assert.strictEqual(wrongFieldRes.status, 400);
+        assert.deepStrictEqual(wrongFieldRes.body, {
+            success: false,
+            message: "Unexpected upload field name"
+        });
+
+        // Exceeds 5 MB profile picture limit
+        const oversizedBuffer = Buffer.alloc(5 * 1024 * 1024 + 1, 0xff);
+        const tooLargeRes = await request(app)
+            .put("/api/auth/upload-profile-picture")
+            .set("Authorization", `Bearer ${token}`)
+            .attach("profilePicture", oversizedBuffer, {
+                filename: "huge.jpg",
+                contentType: "image/jpeg"
+            });
+
+        assert.strictEqual(tooLargeRes.status, 400);
+        assert.deepStrictEqual(tooLargeRes.body, {
+            success: false,
+            message: "Uploaded file exceeds the maximum allowed size"
+        });
+    });
+});

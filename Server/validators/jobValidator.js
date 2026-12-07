@@ -53,7 +53,38 @@ const createJobSchema = z.object({
 
 const updateJobSchema = createJobSchema.partial();
 
+const positiveIntQueryParam = (name) =>
+    z
+        .string()
+        .trim()
+        .refine((val) => /^\d+$/.test(val) && parseInt(val, 10) >= 1, {
+            message: `${name} must be a positive integer`
+        })
+        .transform((val) => parseInt(val, 10));
+
+const jobQuerySchema = z.object({
+    search: z
+        .string()
+        .trim()
+        .max(100, "Search query cannot exceed 100 characters")
+        .optional(),
+    location: z
+        .string()
+        .trim()
+        .max(100, "Location filter cannot exceed 100 characters")
+        .optional(),
+    jobType: z
+        .enum(["Full-Time", "Part-Time", "Internship", "Contract", "Remote"])
+        .optional(),
+    experienceLevel: z
+        .enum(["Fresher", "0-1 Years", "1-3 Years", "3+ Years"])
+        .optional(),
+    page: positiveIntQueryParam("page").optional().default(1),
+    limit: positiveIntQueryParam("limit").optional().default(10)
+});
+
 module.exports = {
     createJobSchema,
-    updateJobSchema
+    updateJobSchema,
+    jobQuerySchema
 };

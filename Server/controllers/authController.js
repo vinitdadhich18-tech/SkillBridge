@@ -1,21 +1,66 @@
+const crypto = require("crypto");
 const User = require("../models/User");
-const { signupSchema, loginSchema } = require("../validators/authValidator");
+const {
+    signupSchema,
+    loginSchema,
+    updateProfileSchema
+} = require("../validators/authValidator");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const cloudinary = require("../config/cloudinary");
 const fs = require("fs");
 
+const isValidRecruiterCode = (provided, expected) => {
+    if (!provided || !expected) {
+        return false;
+    }
+    const providedBuf = Buffer.from(provided, "utf8");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    if (providedBuf.length !== expectedBuf.length) {
+        return false;
+    }
+    return crypto.timingSafeEqual(providedBuf, expectedBuf);
+};
+
 const signup = async (req, res) => {
     try {
         const validationResult = signupSchema.safeParse(req.body);
-        
+
         if (!validationResult.success) {
             return res.status(400).json({
                 success: false,
                 message: validationResult.error.issues[0].message
             });
         }
-        const { name, email, password } = req.body;
+
+        const { name, email, password, role, recruiterCode } = validationResult.data;
+
+        if (role === "recruiter") {
+            const configuredCode = process.env.RECRUITER_SIGNUP_CODE
+                ? String(process.env.RECRUITER_SIGNUP_CODE).trim()
+                : "";
+
+            if (!configuredCode) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Recruiter registration is not configured"
+                });
+            }
+
+            if (!recruiterCode) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Recruiter invitation code is required"
+                });
+            }
+
+            if (!isValidRecruiterCode(recruiterCode, configuredCode)) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Invalid recruiter invitation code"
+                });
+            }
+        }
 
         const existingUser = await User.findOne({ email });
 
@@ -31,7 +76,8 @@ const signup = async (req, res) => {
         const user = await User.create({
             name,
             email,
-            password : hashedPassword
+            password: hashedPassword,
+            role
         });
 
         const token = jwt.sign(
@@ -51,7 +97,8 @@ const signup = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                role: user.role
             }
         });
 
@@ -76,14 +123,14 @@ const login = async (req, res) => {
             });
         }
 
-        const { email, password } = req.body;
+        const { email, password } = validationResult.data;
 
         const user = await User.findOne({ email });
 
         if (!user) {
-            return res.status(404).json({
+            return res.status(401).json({
                 success: false,
-                message: "User not found"
+                message: "Invalid Credentials"
             });
         }
 
@@ -109,7 +156,8 @@ const login = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                role: user.role
             }
         });
 
@@ -123,10 +171,12 @@ const login = async (req, res) => {
     }
 };
 
+const SAFE_USER_PROJECTION = "-password -resume.public_id -profilePicture.public_id";
+
 const getProfile = async (req, res) => {
     try {
 
-        const user = await User.findById(req.user.id).select("-password");
+        const user = await User.findById(req.user.id).select(SAFE_USER_PROJECTION);
 
         if (!user) {
             return res.status(404).json({
@@ -153,6 +203,14 @@ const getProfile = async (req, res) => {
 
 const updateProfile = async (req, res) => {
     try {
+        const validationResult = updateProfileSchema.safeParse(req.body);
+
+        if (!validationResult.success) {
+            return res.status(400).json({
+                success: false,
+                message: validationResult.error.issues[0].message
+            });
+        }
 
         const {
             bio,
@@ -163,27 +221,35 @@ const updateProfile = async (req, res) => {
             linkedin,
             portfolio,
             skills
-        } = req.body;
+        } = validationResult.data;
+
+        const allowedUpdates = {};
+        if (bio !== undefined) allowedUpdates.bio = bio;
+        if (college !== undefined) allowedUpdates.college = college;
+        if (branch !== undefined) allowedUpdates.branch = branch;
+        if (graduationYear !== undefined) allowedUpdates.graduationYear = graduationYear;
+        if (github !== undefined) allowedUpdates.github = github;
+        if (linkedin !== undefined) allowedUpdates.linkedin = linkedin;
+        if (portfolio !== undefined) allowedUpdates.portfolio = portfolio;
+        if (skills !== undefined) allowedUpdates.skills = skills;
 
         const userId = req.user.id;
 
         const updatedUser = await User.findByIdAndUpdate(
             userId,
-            {
-                bio,
-                college,
-                branch,
-                graduationYear,
-                github,
-                linkedin,
-                portfolio,
-                skills
-            },
+            allowedUpdates,
             {
                 new: true,
                 runValidators: true
             }
-        ).select("-password");
+        ).select(SAFE_USER_PROJECTION);
+
+        if (!updatedUser) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
 
         return res.status(200).json({
             success: true,
@@ -201,25 +267,38 @@ const updateProfile = async (req, res) => {
     }
 };
 
-const uploadResume = async (req, res) => {
+const safeUnlink = (filePath) => {
+    if (!filePath) return;
     try {
+        if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+        }
+    } catch {
+        // Ignore cleanup errors so they never mask the primary error
+    }
+};
 
-        // Check if a file is uploaded
+const replaceUserAsset = async ({
+    req,
+    res,
+    fieldName,
+    missingFileMessage,
+    cloudinaryUploadOptions,
+    destroyOptions,
+    successMessage
+}) => {
+    try {
         if (!req.file) {
             return res.status(400).json({
                 success: false,
-                message: "Please upload a PDF resume"
+                message: missingFileMessage
             });
         }
 
-        // Find logged-in user
         const user = await User.findById(req.user.id);
 
         if (!user) {
-
-            if (fs.existsSync(req.file.path)) {
-                fs.unlinkSync(req.file.path);
-            }
+            safeUnlink(req.file.path);
 
             return res.status(404).json({
                 success: false,
@@ -227,56 +306,74 @@ const uploadResume = async (req, res) => {
             });
         }
 
-        // Delete old resume from Cloudinary (if it exists)
-        if (user.resume && user.resume.public_id) {
+        const oldPublicId = user[fieldName] && user[fieldName].public_id
+            ? user[fieldName].public_id
+            : "";
 
-            await cloudinary.uploader.destroy(
-                user.resume.public_id,
-                {
-                    resource_type: "raw"
-                }
-            );
-        }
-
-        // Upload new resume
+        // 1. Upload new asset to Cloudinary before modifying DB or deleting old asset
         const result = await cloudinary.uploader.upload(
             req.file.path,
-            {
-                resource_type: "raw",
-                folder: "SkillBridge/Resumes"
-            }
+            cloudinaryUploadOptions
         );
 
-        // Delete temporary local file
-        if (fs.existsSync(req.file.path)) {
-            fs.unlinkSync(req.file.path);
-        }
+        // 2. Clean up temporary local file
+        safeUnlink(req.file.path);
 
-        // Save new resume details
-        user.resume = {
+        // 3. Persist new asset reference in MongoDB; rollback new Cloudinary asset on DB failure
+        user[fieldName] = {
             url: result.secure_url,
             public_id: result.public_id
         };
 
-        await user.save();
+        try {
+            await user.save();
+        } catch (dbError) {
+            if (result && result.public_id) {
+                try {
+                    await cloudinary.uploader.destroy(result.public_id, destroyOptions);
+                } catch (rollbackError) {
+                    if (process.env.NODE_ENV !== "test") {
+                        console.error(
+                            "Failed to roll back uploaded Cloudinary asset:",
+                            rollbackError.message
+                        );
+                    }
+                }
+            }
+            throw dbError;
+        }
 
-        // Get updated user
-        const updatedUser = await User.findById(req.user.id).select("-password");
+        // 4. Destroy old Cloudinary asset only after DB update succeeds; never fail request if cleanup fails
+        if (oldPublicId && oldPublicId !== result.public_id) {
+            try {
+                await cloudinary.uploader.destroy(oldPublicId, destroyOptions);
+            } catch (cleanupError) {
+                if (process.env.NODE_ENV !== "test") {
+                    console.error(
+                        "Failed to delete previous Cloudinary asset:",
+                        cleanupError.message
+                    );
+                }
+            }
+        }
+
+        const updatedUser = await User.findById(req.user.id)
+            .select("-password -resume.public_id -profilePicture.public_id");
 
         return res.status(200).json({
             success: true,
-            message: "Resume uploaded successfully",
+            message: successMessage,
             user: updatedUser
         });
 
     } catch (error) {
-
-        // Delete temporary local file if an error occurs
-        if (req.file && fs.existsSync(req.file.path)) {
-            fs.unlinkSync(req.file.path);
+        if (req.file) {
+            safeUnlink(req.file.path);
         }
 
-        console.error(error);
+        if (process.env.NODE_ENV !== "test") {
+            console.error(error);
+        }
 
         return res.status(500).json({
             success: false,
@@ -285,81 +382,35 @@ const uploadResume = async (req, res) => {
     }
 };
 
+const uploadResume = async (req, res) => {
+    return replaceUserAsset({
+        req,
+        res,
+        fieldName: "resume",
+        missingFileMessage: "Please upload a PDF resume",
+        cloudinaryUploadOptions: {
+            resource_type: "raw",
+            folder: "SkillBridge/Resumes"
+        },
+        destroyOptions: {
+            resource_type: "raw"
+        },
+        successMessage: "Resume uploaded successfully"
+    });
+};
+
 const uploadProfilePicture = async (req, res) => {
-    try {
-
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                message: "Please upload a profile picture"
-            });
-        }
-
-        const user = await User.findById(req.user.id);
-
-        if (!user) {
-
-            if (fs.existsSync(req.file.path)) {
-                fs.unlinkSync(req.file.path);
-            }
-
-            return res.status(404).json({
-                success: false,
-                message: "User not found"
-            });
-        }
-
-        // Delete old profile picture from Cloudinary
-        if (user.profilePicture && user.profilePicture.public_id) {
-
-            await cloudinary.uploader.destroy(
-                user.profilePicture.public_id
-            );
-        }
-
-        // Upload new profile picture
-        const result = await cloudinary.uploader.upload(
-            req.file.path,
-            {
-                folder: "SkillBridge/ProfilePictures"
-            }
-        );
-
-        // Delete temporary local file
-        if (fs.existsSync(req.file.path)) {
-            fs.unlinkSync(req.file.path);
-        }
-
-        // Save image details
-        user.profilePicture = {
-            url: result.secure_url,
-            public_id: result.public_id
-        };
-
-        await user.save();
-
-        const updatedUser = await User.findById(req.user.id)
-            .select("-password");
-
-        return res.status(200).json({
-            success: true,
-            message: "Profile picture uploaded successfully",
-            user: updatedUser
-        });
-
-    } catch (error) {
-
-        if (req.file && fs.existsSync(req.file.path)) {
-            fs.unlinkSync(req.file.path);
-        }
-
-        console.error(error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Internal Server Error"
-        });
-    }
+    return replaceUserAsset({
+        req,
+        res,
+        fieldName: "profilePicture",
+        missingFileMessage: "Please upload a profile picture",
+        cloudinaryUploadOptions: {
+            folder: "SkillBridge/ProfilePictures"
+        },
+        destroyOptions: undefined,
+        successMessage: "Profile picture uploaded successfully"
+    });
 };
 
 module.exports = {

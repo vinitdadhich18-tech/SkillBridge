@@ -40,6 +40,7 @@ describe("BE-01B3: Application Integration Tests", () => {
         password = "password123",
         role = "student",
         resume,
+        profilePicture,
         skills = []
     } = {}) => {
         const hashedPassword = await bcrypt.hash(password, 10);
@@ -52,6 +53,9 @@ describe("BE-01B3: Application Integration Tests", () => {
         };
         if (resume !== undefined) {
             userData.resume = resume;
+        }
+        if (profilePicture !== undefined) {
+            userData.profilePicture = profilePicture;
         }
         const user = await User.create(userData);
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
@@ -137,7 +141,8 @@ describe("BE-01B3: Application Integration Tests", () => {
             assert.equal(res.body.application.status, "Applied");
             assert.equal(res.body.application.coverLetter, "I am deeply interested in this engineering role.");
             assert.equal(res.body.application.resumeUrl, student.user.resume.url);
-            assert.equal(res.body.application.resumePublicId, student.user.resume.public_id);
+            assert.equal(res.body.application.resumePublicId, undefined);
+            assert.equal(res.body.application.applicant.password, undefined);
             assert.equal(res.body.application.job._id, job._id.toString());
             assert.equal(res.body.application.job.title, "Software Engineer");
             assert.equal(res.body.application.applicant._id, student.user._id.toString());
@@ -333,6 +338,97 @@ describe("BE-01B3: Application Integration Tests", () => {
             });
             assert.equal(count, 1);
         });
+
+        it("Concurrent duplicate submissions return one 201 and one 409 without 500", async () => {
+            const recruiter = await createRecruiter();
+            const job = await createActiveJob(recruiter.user._id);
+            const student = await createStudentWithResume();
+
+            const [res1, res2] = await Promise.all([
+                request(app)
+                    .post(`/api/applications/job/${job._id}`)
+                    .set("Authorization", `Bearer ${student.token}`)
+                    .send({ coverLetter: "Concurrent A" }),
+                request(app)
+                    .post(`/api/applications/job/${job._id}`)
+                    .set("Authorization", `Bearer ${student.token}`)
+                    .send({ coverLetter: "Concurrent B" })
+            ]);
+
+            const statuses = [res1.status, res2.status].sort((a, b) => a - b);
+            assert.deepEqual(statuses, [201, 409]);
+
+            const count = await Application.countDocuments({
+                job: job._id,
+                applicant: student.user._id
+            });
+            assert.equal(count, 1);
+        });
+
+        it("MongoDB E11000 unique-index conflict returns 409 instead of 500", async () => {
+            const recruiter = await createRecruiter();
+            const job = await createActiveJob(recruiter.user._id);
+            const student = await createStudentWithResume();
+
+            // Seed existing application
+            await createApplicationDoc(job._id, student.user._id);
+
+            // Force findOne to miss once so Application.create hits the unique index directly
+            const originalFindOne = Application.findOne;
+            Application.findOne = async () => null;
+
+            try {
+                const res = await request(app)
+                    .post(`/api/applications/job/${job._id}`)
+                    .set("Authorization", `Bearer ${student.token}`)
+                    .send({ coverLetter: "Race simulation" });
+
+                assert.equal(res.status, 409);
+                assert.equal(res.body.success, false);
+                assert.equal(res.body.message, "You have already applied for this job");
+            } finally {
+                Application.findOne = originalFindOne;
+            }
+        });
+
+        it("Application resume snapshot remains unchanged after student replaces profile resume", async () => {
+            const recruiter = await createRecruiter();
+            const job = await createActiveJob(recruiter.user._id);
+            const student = await createStudentWithResume({
+                resume: {
+                    url: "https://res.cloudinary.com/test/resume_v1.pdf",
+                    public_id: "resumes/v1"
+                }
+            });
+
+            const applyRes = await request(app)
+                .post(`/api/applications/job/${job._id}`)
+                .set("Authorization", `Bearer ${student.token}`)
+                .send({ coverLetter: "Snapshot test" });
+
+            assert.equal(applyRes.status, 201);
+            const appId = applyRes.body.application._id;
+
+            // Student updates profile resume to v2
+            await User.findByIdAndUpdate(student.user._id, {
+                resume: {
+                    url: "https://res.cloudinary.com/test/resume_v2.pdf",
+                    public_id: "resumes/v2"
+                }
+            });
+
+            const myAppsRes = await request(app)
+                .get("/api/applications/my")
+                .set("Authorization", `Bearer ${student.token}`);
+
+            assert.equal(myAppsRes.status, 200);
+            assert.equal(myAppsRes.body.applications[0].resumeUrl, "https://res.cloudinary.com/test/resume_v1.pdf");
+            assert.equal(myAppsRes.body.applications[0].resumePublicId, undefined);
+
+            const dbApp = await Application.findById(appId);
+            assert.equal(dbApp.resumeUrl, "https://res.cloudinary.com/test/resume_v1.pdf");
+            assert.equal(dbApp.resumePublicId, "resumes/v1");
+        });
     });
 
     // =========================================================================
@@ -437,10 +533,17 @@ describe("BE-01B3: Application Integration Tests", () => {
     // Suite C: GET /api/applications/job/:jobId (Recruiter retrieves job applications)
     // =========================================================================
     describe("GET /api/applications/job/:jobId", () => {
-        it("Job owner recruiter retrieves applicants successfully", async () => {
+        it("Job owner recruiter retrieves applicants successfully and omits sensitive fields", async () => {
             const recruiter = await createRecruiter();
             const job = await createActiveJob(recruiter.user._id);
-            const student1 = await createStudentWithResume({ name: "Alice", skills: ["React", "TypeScript"] });
+            const student1 = await createStudentWithResume({
+                name: "Alice",
+                skills: ["React", "TypeScript"],
+                profilePicture: {
+                    url: "https://res.cloudinary.com/test/alice.png",
+                    public_id: "profiles/alice_secret_id"
+                }
+            });
             const student2 = await createStudentWithResume({ name: "Bob", skills: ["Python", "Django"] });
 
             await createApplicationDoc(job._id, student1.user._id, {
@@ -459,12 +562,16 @@ describe("BE-01B3: Application Integration Tests", () => {
             assert.equal(res.body.count, 2);
             assert.equal(res.body.applications.length, 2);
 
-            // Populated applicant verification
+            // Populated applicant verification & sensitive field omission
             const applicants = res.body.applications.map((a) => a.applicant.name);
             assert.ok(applicants.includes("Alice"));
             assert.ok(applicants.includes("Bob"));
-            const applicantWithSkills = res.body.applications.find((a) => a.applicant.name === "Alice");
-            assert.ok(applicantWithSkills.applicant.skills.includes("React"));
+            const aliceApp = res.body.applications.find((a) => a.applicant.name === "Alice");
+            assert.ok(aliceApp.applicant.skills.includes("React"));
+            assert.equal(aliceApp.resumePublicId, undefined);
+            assert.equal(aliceApp.applicant.password, undefined);
+            assert.equal(aliceApp.applicant.profilePicture.url, "https://res.cloudinary.com/test/alice.png");
+            assert.equal(aliceApp.applicant.profilePicture.public_id, undefined);
         });
 
         it("Unauthenticated request is rejected with 401", async () => {
@@ -572,6 +679,8 @@ describe("BE-01B3: Application Integration Tests", () => {
                 assert.equal(res.body.success, true);
                 assert.equal(res.body.message, "Application status updated successfully");
                 assert.equal(res.body.application.status, newStatus);
+                assert.equal(res.body.application.resumePublicId, undefined);
+                assert.equal(res.body.application.applicant.password, undefined);
 
                 // Direct DB check
                 const dbApp = await Application.findById(application._id);
@@ -681,7 +790,7 @@ describe("BE-01B3: Application Integration Tests", () => {
             assert.equal(dbApp.status, "Applied");
         });
 
-        it("KNOWN ISSUE: deleted job causes null populated-job ownership check crash (BE-09)", async () => {
+        it("Orphaned application with deleted job returns HTTP 404 without crashing (BE-09)", async () => {
             const recruiter = await createRecruiter();
             const job = await createActiveJob(recruiter.user._id);
             const student = await createStudentWithResume();
@@ -690,17 +799,18 @@ describe("BE-01B3: Application Integration Tests", () => {
             // Delete job directly from DB
             await Job.findByIdAndDelete(job._id);
 
-            // Recruiter tries to update status; application.job is null, controller throws TypeError on application.job.createdBy
+            // Recruiter tries to update status; controller handles null populated job safely
             const res = await request(app)
                 .put(`/api/applications/${application._id}/status`)
                 .set("Authorization", `Bearer ${recruiter.token}`)
                 .send({ status: "Shortlisted" });
 
-            assert.equal(res.status, 500);
+            assert.equal(res.status, 404);
             assert.equal(res.body.success, false);
-            assert.equal(res.body.message, "Internal Server Error");
+            assert.equal(res.body.message, "Associated job not found");
 
             const dbApp = await Application.findById(application._id);
+            assert.ok(dbApp);
             assert.equal(dbApp.status, "Applied");
         });
     });

@@ -103,10 +103,11 @@ const applyForJob = async (req, res) => {
             coverLetter
         });
 
-        // Return populated application
+        // Return populated application (omit internal resumePublicId)
         const populatedApplication = await Application.findById(
             application._id
         )
+            .select("-resumePublicId")
             .populate("job", "title company location jobType")
             .populate("applicant", "name email skills");
 
@@ -117,6 +118,12 @@ const applyForJob = async (req, res) => {
         });
 
     } catch (error) {
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "You have already applied for this job"
+            });
+        }
 
         console.error(error);
 
@@ -138,6 +145,7 @@ const getMyApplications = async (req, res) => {
         const applications = await Application.find({
             applicant: req.user.id
         })
+            .select("-resumePublicId")
             .populate(
                 "job",
                 "title company location jobType salary deadline"
@@ -198,9 +206,10 @@ const getJobApplications = async (req, res) => {
         const applications = await Application.find({
             job: job._id
         })
+            .select("-resumePublicId")
             .populate(
                 "applicant",
-                "name email skills college branch graduationYear profilePicture"
+                "name email skills college branch graduationYear profilePicture.url"
             )
             .sort({ createdAt: -1 });
 
@@ -261,6 +270,13 @@ const updateApplicationStatus = async (req, res) => {
             });
         }
 
+        if (!application.job) {
+            return res.status(404).json({
+                success: false,
+                message: "Associated job not found"
+            });
+        }
+
         // Only the recruiter who owns the job can update status
         if (
             application.job.createdBy.toString() !==
@@ -278,6 +294,7 @@ const updateApplicationStatus = async (req, res) => {
 
         const updatedApplication =
             await Application.findById(application._id)
+                .select("-resumePublicId")
                 .populate(
                     "job",
                     "title company location jobType"

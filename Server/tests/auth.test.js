@@ -59,6 +59,7 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.ok(res.body.user.id);
             assert.strictEqual(res.body.user.name, validSignupPayload.name);
             assert.strictEqual(res.body.user.email, validSignupPayload.email);
+            assert.strictEqual(res.body.user.role, "student");
 
             // Verify password or hash is never exposed in response
             assert.strictEqual(res.body.user.password, undefined);
@@ -161,6 +162,153 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             const userCount = await User.countDocuments({ email: validSignupPayload.email });
             assert.strictEqual(userCount, 1);
         });
+
+        it("6. Explicit student role creates a student account", async () => {
+            const res = await request(app)
+                .post("/api/auth/signup")
+                .send({
+                    ...validSignupPayload,
+                    email: "explicit.student@example.com",
+                    role: "student"
+                });
+
+            assert.strictEqual(res.status, 201);
+            assert.strictEqual(res.body.user.role, "student");
+
+            const dbUser = await User.findOne({ email: "explicit.student@example.com" });
+            assert.strictEqual(dbUser.role, "student");
+        });
+
+        it("7. Recruiter signup with valid invitation code succeeds and never stores or returns code", async () => {
+            const prevCode = process.env.RECRUITER_SIGNUP_CODE;
+            process.env.RECRUITER_SIGNUP_CODE = "SECRET-REC-2026";
+
+            try {
+                const res = await request(app)
+                    .post("/api/auth/signup")
+                    .send({
+                        name: "Recruiter Jane",
+                        email: "recruiter.jane@example.com",
+                        password: "password123",
+                        role: "recruiter",
+                        recruiterCode: "SECRET-REC-2026"
+                    });
+
+                assert.strictEqual(res.status, 201);
+                assert.strictEqual(res.body.success, true);
+                assert.strictEqual(res.body.user.role, "recruiter");
+                assert.strictEqual(res.body.recruiterCode, undefined);
+                assert.strictEqual(res.body.user.recruiterCode, undefined);
+
+                const dbUser = await User.findOne({ email: "recruiter.jane@example.com" }).lean();
+                assert.ok(dbUser);
+                assert.strictEqual(dbUser.role, "recruiter");
+                assert.strictEqual(dbUser.recruiterCode, undefined);
+            } finally {
+                if (prevCode === undefined) {
+                    delete process.env.RECRUITER_SIGNUP_CODE;
+                } else {
+                    process.env.RECRUITER_SIGNUP_CODE = prevCode;
+                }
+            }
+        });
+
+        it("8. Recruiter signup without invitation code is rejected with HTTP 400", async () => {
+            const prevCode = process.env.RECRUITER_SIGNUP_CODE;
+            process.env.RECRUITER_SIGNUP_CODE = "SECRET-REC-2026";
+
+            try {
+                const res = await request(app)
+                    .post("/api/auth/signup")
+                    .send({
+                        name: "Recruiter NoCode",
+                        email: "nocode@example.com",
+                        password: "password123",
+                        role: "recruiter"
+                    });
+
+                assert.strictEqual(res.status, 400);
+                assert.strictEqual(res.body.success, false);
+                const dbUser = await User.findOne({ email: "nocode@example.com" });
+                assert.strictEqual(dbUser, null);
+            } finally {
+                if (prevCode === undefined) {
+                    delete process.env.RECRUITER_SIGNUP_CODE;
+                } else {
+                    process.env.RECRUITER_SIGNUP_CODE = prevCode;
+                }
+            }
+        });
+
+        it("9. Recruiter signup with incorrect invitation code is rejected with HTTP 403", async () => {
+            const prevCode = process.env.RECRUITER_SIGNUP_CODE;
+            process.env.RECRUITER_SIGNUP_CODE = "SECRET-REC-2026";
+
+            try {
+                const res = await request(app)
+                    .post("/api/auth/signup")
+                    .send({
+                        name: "Recruiter BadCode",
+                        email: "badcode@example.com",
+                        password: "password123",
+                        role: "recruiter",
+                        recruiterCode: "WRONG-CODE"
+                    });
+
+                assert.strictEqual(res.status, 403);
+                assert.strictEqual(res.body.success, false);
+                const dbUser = await User.findOne({ email: "badcode@example.com" });
+                assert.strictEqual(dbUser, null);
+            } finally {
+                if (prevCode === undefined) {
+                    delete process.env.RECRUITER_SIGNUP_CODE;
+                } else {
+                    process.env.RECRUITER_SIGNUP_CODE = prevCode;
+                }
+            }
+        });
+
+        it("10. Recruiter signup when RECRUITER_SIGNUP_CODE is not configured is rejected with HTTP 403", async () => {
+            const prevCode = process.env.RECRUITER_SIGNUP_CODE;
+            delete process.env.RECRUITER_SIGNUP_CODE;
+
+            try {
+                const res = await request(app)
+                    .post("/api/auth/signup")
+                    .send({
+                        name: "Recruiter Disabled",
+                        email: "disabled@example.com",
+                        password: "password123",
+                        role: "recruiter",
+                        recruiterCode: "ANY-CODE"
+                    });
+
+                assert.strictEqual(res.status, 403);
+                assert.strictEqual(res.body.success, false);
+                const dbUser = await User.findOne({ email: "disabled@example.com" });
+                assert.strictEqual(dbUser, null);
+            } finally {
+                if (prevCode !== undefined) {
+                    process.env.RECRUITER_SIGNUP_CODE = prevCode;
+                }
+            }
+        });
+
+        it("11. Unsupported role on signup is rejected with HTTP 400", async () => {
+            const res = await request(app)
+                .post("/api/auth/signup")
+                .send({
+                    name: "Admin Attempt",
+                    email: "admin@example.com",
+                    password: "password123",
+                    role: "admin"
+                });
+
+            assert.strictEqual(res.status, 400);
+            assert.strictEqual(res.body.success, false);
+            const dbUser = await User.findOne({ email: "admin@example.com" });
+            assert.strictEqual(dbUser, null);
+        });
     });
 
     // ==========================================
@@ -201,6 +349,7 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.ok(res.body.user.id);
             assert.strictEqual(res.body.user.name, userCredentials.name);
             assert.strictEqual(res.body.user.email, userCredentials.email);
+            assert.strictEqual(res.body.user.role, "student");
 
             // Verify password or hash is never exposed
             assert.strictEqual(res.body.user.password, undefined);
@@ -220,7 +369,7 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res.body.message, "Invalid Credentials");
         });
 
-        it("3. Nonexistent user returns HTTP 404 User not found", async () => {
+        it("3. Nonexistent user returns generic HTTP 401 Invalid Credentials", async () => {
             const res = await request(app)
                 .post("/api/auth/login")
                 .send({
@@ -228,10 +377,9 @@ describe("BE-01B1: Authentication Integration Tests", () => {
                     password: "password123"
                 });
 
-            // Currently implemented behavior: 404 on unknown email
-            assert.strictEqual(res.status, 404);
+            assert.strictEqual(res.status, 401);
             assert.strictEqual(res.body.success, false);
-            assert.strictEqual(res.body.message, "User not found");
+            assert.strictEqual(res.body.message, "Invalid Credentials");
         });
 
         it("4. Invalid login request returns HTTP 400 validation error", async () => {
@@ -262,6 +410,39 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res3.status, 400);
             assert.strictEqual(res3.body.success, false);
         });
+
+        it("5. Successful recruiter login returns actual recruiter role", async () => {
+            const prevCode = process.env.RECRUITER_SIGNUP_CODE;
+            process.env.RECRUITER_SIGNUP_CODE = "REC-LOGIN-CODE";
+
+            try {
+                await request(app)
+                    .post("/api/auth/signup")
+                    .send({
+                        name: "Recruiter Bob",
+                        email: "recruiter.bob@example.com",
+                        password: "password123",
+                        role: "recruiter",
+                        recruiterCode: "REC-LOGIN-CODE"
+                    });
+
+                const res = await request(app)
+                    .post("/api/auth/login")
+                    .send({
+                        email: "recruiter.bob@example.com",
+                        password: "password123"
+                    });
+
+                assert.strictEqual(res.status, 200);
+                assert.strictEqual(res.body.user.role, "recruiter");
+            } finally {
+                if (prevCode === undefined) {
+                    delete process.env.RECRUITER_SIGNUP_CODE;
+                } else {
+                    process.env.RECRUITER_SIGNUP_CODE = prevCode;
+                }
+            }
+        });
     });
 
     // ==========================================
@@ -284,7 +465,18 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             userId = signupRes.body.user.id;
         });
 
-        it("1. Successful profile retrieval with valid JWT returns HTTP 200 without password", async () => {
+        it("1. Successful profile retrieval with valid JWT returns HTTP 200 without password or Cloudinary public_id", async () => {
+            await User.findByIdAndUpdate(userId, {
+                resume: {
+                    url: "https://res.cloudinary.com/test/resume.pdf",
+                    public_id: "SkillBridge/Resumes/secret_resume_id"
+                },
+                profilePicture: {
+                    url: "https://res.cloudinary.com/test/avatar.png",
+                    public_id: "SkillBridge/ProfilePictures/secret_pic_id"
+                }
+            });
+
             const res = await request(app)
                 .get("/api/auth/profile")
                 .set("Authorization", `Bearer ${authToken}`);
@@ -300,8 +492,12 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res.body.user.email, profileUser.email);
             assert.strictEqual(res.body.user.role, "student");
 
-            // Verify password is fully excluded
+            // Verify asset URLs are preserved while password and public_id are excluded
             assert.strictEqual(res.body.user.password, undefined);
+            assert.strictEqual(res.body.user.resume.url, "https://res.cloudinary.com/test/resume.pdf");
+            assert.strictEqual(res.body.user.resume.public_id, undefined);
+            assert.strictEqual(res.body.user.profilePicture.url, "https://res.cloudinary.com/test/avatar.png");
+            assert.strictEqual(res.body.user.profilePicture.public_id, undefined);
         });
 
         it("2. Missing or invalid authentication returns HTTP 401", async () => {
@@ -358,7 +554,18 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             userId = signupRes.body.user.id;
         });
 
-        it("1. Successful profile update returns HTTP 200 and persists supported fields in database", async () => {
+        it("1. Successful profile update returns HTTP 200, persists supported fields, and omits Cloudinary public_id", async () => {
+            await User.findByIdAndUpdate(userId, {
+                resume: {
+                    url: "https://res.cloudinary.com/test/carol_resume.pdf",
+                    public_id: "SkillBridge/Resumes/carol_secret"
+                },
+                profilePicture: {
+                    url: "https://res.cloudinary.com/test/carol_pic.png",
+                    public_id: "SkillBridge/ProfilePictures/carol_secret"
+                }
+            });
+
             const updatePayload = {
                 bio: "Aspiring Full-Stack Software Engineer",
                 college: "Tech University",
@@ -379,7 +586,7 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res.body.success, true);
             assert.strictEqual(res.body.message, "Profile updated successfully");
 
-            // Verify returned response contains updated values
+            // Verify returned response contains updated values and omits public_id
             assert.ok(res.body.user);
             assert.strictEqual(res.body.user.bio, updatePayload.bio);
             assert.strictEqual(res.body.user.college, updatePayload.college);
@@ -389,58 +596,63 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res.body.user.linkedin, updatePayload.linkedin);
             assert.strictEqual(res.body.user.portfolio, updatePayload.portfolio);
             assert.deepStrictEqual(res.body.user.skills, updatePayload.skills);
+            assert.strictEqual(res.body.user.password, undefined);
+            assert.strictEqual(res.body.user.resume.url, "https://res.cloudinary.com/test/carol_resume.pdf");
+            assert.strictEqual(res.body.user.resume.public_id, undefined);
+            assert.strictEqual(res.body.user.profilePicture.url, "https://res.cloudinary.com/test/carol_pic.png");
+            assert.strictEqual(res.body.user.profilePicture.public_id, undefined);
 
-            // Verify persistence in actual database
+            // Verify persistence in actual database (including internal public_id)
             const dbUser = await User.findById(userId);
             assert.strictEqual(dbUser.bio, updatePayload.bio);
             assert.strictEqual(dbUser.college, updatePayload.college);
             assert.strictEqual(dbUser.graduationYear, updatePayload.graduationYear);
             assert.deepStrictEqual(dbUser.skills, updatePayload.skills);
+            assert.strictEqual(dbUser.resume.public_id, "SkillBridge/Resumes/carol_secret");
+            assert.strictEqual(dbUser.profilePicture.public_id, "SkillBridge/ProfilePictures/carol_secret");
         });
 
-        it("2. Password cannot be modified through the profile update endpoint", async () => {
+        it("2. Attempting to modify password, role, or email through profile update is rejected with HTTP 400", async () => {
             const originalDbUser = await User.findById(userId);
             const originalPasswordHash = originalDbUser.password;
 
-            const res = await request(app)
+            const resPassword = await request(app)
                 .put("/api/auth/profile")
                 .set("Authorization", `Bearer ${authToken}`)
                 .send({
                     bio: "Updated bio",
                     password: "newAttemptedPassword999"
                 });
+            assert.strictEqual(resPassword.status, 400);
+            assert.strictEqual(resPassword.body.success, false);
 
-            assert.strictEqual(res.status, 200);
-
-            // Verify the stored password hash in the database is completely unchanged
-            const reloadedDbUser = await User.findById(userId);
-            assert.strictEqual(reloadedDbUser.password, originalPasswordHash);
-
-            // Verify the new attempted password does not match
-            const matchesAttempted = await bcrypt.compare("newAttemptedPassword999", reloadedDbUser.password);
-            assert.strictEqual(matchesAttempted, false);
-        });
-
-        it("3. User role cannot be changed through the profile update endpoint", async () => {
-            const res = await request(app)
+            const resRole = await request(app)
                 .put("/api/auth/profile")
                 .set("Authorization", `Bearer ${authToken}`)
                 .send({
                     bio: "Trying to escalate to recruiter",
                     role: "recruiter"
                 });
+            assert.strictEqual(resRole.status, 400);
+            assert.strictEqual(resRole.body.success, false);
 
-            assert.strictEqual(res.status, 200);
+            const resEmail = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({
+                    email: "hijack@example.com"
+                });
+            assert.strictEqual(resEmail.status, 400);
+            assert.strictEqual(resEmail.body.success, false);
 
-            // Verify role in response remains 'student'
-            assert.strictEqual(res.body.user.role, "student");
-
-            // Verify role in database remains 'student'
-            const dbUser = await User.findById(userId);
-            assert.strictEqual(dbUser.role, "student");
+            // Verify password, role, and email remain completely unchanged in DB
+            const reloadedDbUser = await User.findById(userId);
+            assert.strictEqual(reloadedDbUser.password, originalPasswordHash);
+            assert.strictEqual(reloadedDbUser.role, "student");
+            assert.strictEqual(reloadedDbUser.email, initialUser.email);
         });
 
-        it("4. Missing authentication returns HTTP 401", async () => {
+        it("3. Missing authentication returns HTTP 401", async () => {
             const res = await request(app)
                 .put("/api/auth/profile")
                 .send({ bio: "Unauthorized bio update" });
@@ -450,7 +662,7 @@ describe("BE-01B1: Authentication Integration Tests", () => {
             assert.strictEqual(res.body.message, "Access Denied. No token provided.");
         });
 
-        it("5. Nonexistent user returns HTTP 200 with user: null (KNOWN ISSUE: BE-05)", async () => {
+        it("4. Nonexistent user returns HTTP 404 User not found", async () => {
             const nonExistentId = new mongoose.Types.ObjectId();
             const tokenWithNonExistentUser = jwt.sign(
                 { id: nonExistentId },
@@ -463,13 +675,91 @@ describe("BE-01B1: Authentication Integration Tests", () => {
                 .set("Authorization", `Bearer ${tokenWithNonExistentUser}`)
                 .send({ bio: "Ghost user update" });
 
-            // KNOWN ISSUE: BE-05
-            // User.findByIdAndUpdate returns null when user is missing, but authController.updateProfile
-            // returns HTTP 200 with { success: true, message: "Profile updated successfully", user: null }
-            // instead of returning an HTTP 404 User not found.
+            assert.strictEqual(res.status, 404);
+            assert.strictEqual(res.body.success, false);
+            assert.strictEqual(res.body.message, "User not found");
+        });
+
+        it("5. Partial profile update modifies only supplied fields and preserves existing ones", async () => {
+            await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({
+                    college: "Initial College",
+                    skills: ["JavaScript"]
+                });
+
+            const res = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({
+                    bio: "Updated bio only"
+                });
+
+            assert.strictEqual(res.status, 200);
+            assert.strictEqual(res.body.user.bio, "Updated bio only");
+            assert.strictEqual(res.body.user.college, "Initial College");
+            assert.deepStrictEqual(res.body.user.skills, ["JavaScript"]);
+        });
+
+        it("6. Invalid graduationYear, invalid field types, and invalid URLs are rejected with HTTP 400", async () => {
+            // Non-integer graduationYear
+            const resFloatYear = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ graduationYear: 2026.5 });
+            assert.strictEqual(resFloatYear.status, 400);
+
+            // Out-of-range graduationYear
+            const resOldYear = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ graduationYear: 1800 });
+            assert.strictEqual(resOldYear.status, 400);
+
+            // Wrong type for skills (string instead of array)
+            const resBadSkills = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ skills: "Node.js" });
+            assert.strictEqual(resBadSkills.status, 400);
+
+            // Wrong type for bio
+            const resBadBio = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ bio: 12345 });
+            assert.strictEqual(resBadBio.status, 400);
+
+            // Invalid URL format
+            const resBadUrl = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ github: "not-a-valid-url" });
+            assert.strictEqual(resBadUrl.status, 400);
+
+            // Unsafe URL scheme
+            const resJsUrl = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ portfolio: "javascript:alert(1)" });
+            assert.strictEqual(resJsUrl.status, 400);
+        });
+
+        it("7. Empty profile update {} succeeds with HTTP 200 and leaves profile unchanged", async () => {
+            await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({ bio: "Keep me" });
+
+            const res = await request(app)
+                .put("/api/auth/profile")
+                .set("Authorization", `Bearer ${authToken}`)
+                .send({});
+
             assert.strictEqual(res.status, 200);
             assert.strictEqual(res.body.success, true);
-            assert.strictEqual(res.body.user, null);
+            assert.strictEqual(res.body.user.bio, "Keep me");
         });
     });
 });
