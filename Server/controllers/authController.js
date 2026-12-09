@@ -239,7 +239,7 @@ const updateProfile = async (req, res) => {
             userId,
             allowedUpdates,
             {
-                new: true,
+                returnDocument: "after",
                 runValidators: true
             }
         ).select(SAFE_USER_PROJECTION);

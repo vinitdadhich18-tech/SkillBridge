@@ -359,7 +359,7 @@ const updateJob = async (req, res) => {
             req.params.id,
             validationResult.data,
             {
-                new: true,
+                returnDocument: "after",
                 runValidators: true
             }
         ).populate("createdBy", "name");
