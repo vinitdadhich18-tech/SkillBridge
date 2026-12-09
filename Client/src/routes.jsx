@@ -7,8 +7,10 @@ import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import Signup from "./pages/Signup.jsx";
+import StudentApplications from "./pages/student/Applications.jsx";
 import StudentDashboard from "./pages/student/Dashboard.jsx";
 import StudentProfile from "./pages/student/Profile.jsx";
+import Recommended from "./pages/student/Recommended.jsx";
 
 function PlaceholderPage({ title }) {
   return (
@@ -32,13 +34,10 @@ export default function AppRoutes() {
           <Route path="/student" element={<StudentDashboard />} />
           <Route path="/student/jobs" element={<Jobs />} />
           <Route path="/student/jobs/:id" element={<JobDetail />} />
-          <Route
-            path="/student/recommended"
-            element={<PlaceholderPage title="Recommended Jobs" />}
-          />
+          <Route path="/student/recommended" element={<Recommended />} />
           <Route
             path="/student/applications"
-            element={<PlaceholderPage title="My Applications" />}
+            element={<StudentApplications />}
           />
           <Route path="/student/profile" element={<StudentProfile />} />
         </Route>

@@ -35,3 +35,13 @@ export const EXPERIENCE_LEVELS = [
   "1-3 Years",
   "3+ Years",
 ];
+
+export const COVER_LETTER_MAX = 2000;
+
+export const APPLICATION_STATUSES = [
+  "Applied",
+  "Under Review",
+  "Shortlisted",
+  "Rejected",
+  "Accepted",
+];

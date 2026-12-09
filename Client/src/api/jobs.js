@@ -7,3 +7,7 @@ export function getJobs(query = {}) {
 export function getJobById(id) {
   return request("GET", `/jobs/${encodeURIComponent(id)}`);
 }
+
+export function getRecommendedJobs() {
+  return request("GET", "/jobs/recommended");
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJobById } from "../api/jobs.js";
 import { useAuth } from "../auth/useAuth.js";
+import ApplyForm from "../components/ApplyForm.jsx";
 import ErrorMessage from "../components/ErrorMessage.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { formatDate, isDeadlineExpired } from "../utils/format.js";
@@ -134,9 +135,7 @@ export default function JobDetail() {
                 Applications are closed because the deadline has passed.
               </p>
             ) : (
-              <Link to={`/jobs/${job._id}#apply`} className="btn btn-primary">
-                Apply now
-              </Link>
+              <ApplyForm jobId={job._id} />
             )
           )}
         </div>
