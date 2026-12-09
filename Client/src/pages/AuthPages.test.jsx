@@ -1,0 +1,299 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+} from "vitest";
+import App from "../App.jsx";
+import { TOKEN_STORAGE_KEY } from "../auth/tokenStorage.js";
+
+const server = setupServer();
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  window.localStorage.clear();
+});
+afterAll(() => server.close());
+
+describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
+  it("renders Landing page with student/recruiter value proposition and auth CTAs", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("heading", { name: "SkillBridge" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "For Students" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "For Recruiters" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute(
+      "href",
+      "/signup"
+    );
+    expect(
+      screen.getByRole("link", { name: "Sign in to your account" })
+    ).toHaveAttribute("href", "/login");
+  });
+
+  it("validates login form client-side before calling the API", async () => {
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "bad-email" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "short" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(
+      await screen.findByText("Please enter a valid email address.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Password must be at least 8 characters.")
+    ).toBeInTheDocument();
+  });
+
+  it("logs in a student, redirects to /student, shows student Navbar, and supports logout", async () => {
+    server.use(
+      http.post("*/api/auth/login", () =>
+        HttpResponse.json({
+          success: true,
+          token: "student-jwt",
+          user: {
+            id: "s1",
+            name: "Alice",
+            email: "alice@example.com",
+            role: "student",
+          },
+        })
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "alice@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Student Dashboard" })
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "href",
+      "/student"
+    );
+    expect(screen.getByRole("link", { name: "Jobs" })).toHaveAttribute(
+      "href",
+      "/student/jobs"
+    );
+    expect(screen.getByRole("link", { name: "Recommended" })).toHaveAttribute(
+      "href",
+      "/student/recommended"
+    );
+    expect(screen.getByRole("link", { name: "Applications" })).toHaveAttribute(
+      "href",
+      "/student/applications"
+    );
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "href",
+      "/student/profile"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+  });
+
+  it("displays server error on invalid login and expired banner when ?expired=1", async () => {
+    server.use(
+      http.post("*/api/auth/login", () =>
+        HttpResponse.json(
+          { success: false, message: "Invalid Credentials" },
+          { status: 401 }
+        )
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/login?expired=1"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByText("Your session has expired. Please log in again.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "alice@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "wrongpassword" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid Credentials");
+  });
+
+  it("validates signup fields and requires recruiter code when recruiter role is selected", async () => {
+    render(
+      <MemoryRouter initialEntries={["/signup"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText("Account type"), {
+      target: { value: "recruiter" },
+    });
+    expect(screen.getByLabelText("Recruiter invitation code")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Full name"), {
+      target: { value: "Al" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByText("Name must contain at least 3 characters.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Please enter a valid email address.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Password must be at least 8 characters.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Recruiter invitation code is required.")
+    ).toBeInTheDocument();
+  });
+
+  it("signs up a recruiter, redirects to /recruiter, and displays recruiter Navbar", async () => {
+    server.use(
+      http.post("*/api/auth/signup", async ({ request }) => {
+        const body = await request.json();
+        expect(body).toEqual({
+          name: "Recruiter Bob",
+          email: "bob@company.com",
+          password: "password123",
+          role: "recruiter",
+          recruiterCode: "REC-2026",
+        });
+        return HttpResponse.json(
+          {
+            success: true,
+            token: "recruiter-jwt",
+            user: {
+              id: "r1",
+              name: "Recruiter Bob",
+              email: "bob@company.com",
+              role: "recruiter",
+            },
+          },
+          { status: 201 }
+        );
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/signup"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText("Full name"), {
+      target: { value: "Recruiter Bob" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "bob@company.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.change(screen.getByLabelText("Account type"), {
+      target: { value: "recruiter" },
+    });
+    fireEvent.change(screen.getByLabelText("Recruiter invitation code"), {
+      target: { value: "REC-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Recruiter Area" })
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "href",
+      "/recruiter"
+    );
+    expect(screen.getByRole("link", { name: "Post job" })).toHaveAttribute(
+      "href",
+      "/recruiter/jobs/new"
+    );
+    expect(screen.queryByRole("link", { name: "Recommended" })).not.toBeInTheDocument();
+  });
+
+  it("displays 409 server error when signup email is already registered and toggles mobile menu", async () => {
+    server.use(
+      http.post("*/api/auth/signup", () =>
+        HttpResponse.json(
+          { success: false, message: "Email already registered" },
+          { status: 409 }
+        )
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/signup"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const menuButton = screen.getByRole("button", { name: "Toggle navigation menu" });
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(menuButton);
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.change(screen.getByLabelText("Full name"), {
+      target: { value: "Duplicate User" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "dup@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Email already registered");
+    });
+  });
+});
