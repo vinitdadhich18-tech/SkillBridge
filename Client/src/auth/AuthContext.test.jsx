@@ -381,7 +381,7 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Recruiter Area" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Recruiter Dashboard" })).toBeInTheDocument();
     });
   });
 });

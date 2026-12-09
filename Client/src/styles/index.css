@@ -486,3 +486,77 @@ a:hover {
   color: #166534;
   border-color: #bbf7d0;
 }
+
+.btn-danger {
+  background-color: var(--color-danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #991b1b;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+  z-index: 50;
+}
+
+.dialog-card {
+  max-width: 460px;
+  width: 100%;
+}
+
+.applicant-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.applicant-status-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.status-select {
+  width: auto;
+}
+
+.cover-letter-section {
+  margin-top: var(--space-sm);
+}
+
+.cover-letter-body {
+  margin-top: var(--space-xs);
+  padding: var(--space-sm);
+  background-color: var(--color-bg);
+  border-radius: var(--radius-md);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  z-index: 100;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+  border-radius: var(--radius-md);
+}
+
+.main-region:focus {
+  outline: none;
+}

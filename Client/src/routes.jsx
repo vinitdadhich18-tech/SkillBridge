@@ -6,6 +6,9 @@ import Jobs from "./pages/Jobs.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import RecruiterDashboard from "./pages/recruiter/Dashboard.jsx";
+import JobForm from "./pages/recruiter/JobForm.jsx";
+import Applicants from "./pages/recruiter/Applicants.jsx";
 import Signup from "./pages/Signup.jsx";
 import StudentApplications from "./pages/student/Applications.jsx";
 import StudentDashboard from "./pages/student/Dashboard.jsx";
@@ -43,13 +46,12 @@ export default function AppRoutes() {
         </Route>
 
         <Route element={<RoleRoute role="recruiter" />}>
+          <Route path="/recruiter" element={<RecruiterDashboard />} />
+          <Route path="/recruiter/jobs/new" element={<JobForm />} />
+          <Route path="/recruiter/jobs/:id/edit" element={<JobForm />} />
           <Route
-            path="/recruiter"
-            element={<PlaceholderPage title="Recruiter Area" />}
-          />
-          <Route
-            path="/recruiter/jobs/new"
-            element={<PlaceholderPage title="Post a Job" />}
+            path="/recruiter/jobs/:jobId/applicants"
+            element={<Applicants />}
           />
         </Route>
       </Route>

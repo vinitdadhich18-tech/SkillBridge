@@ -1,4 +1,8 @@
-import { PROFILE_LIMITS } from "./constants.js";
+import {
+  EXPERIENCE_LEVELS,
+  JOB_TYPES,
+  PROFILE_LIMITS,
+} from "./constants.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -130,4 +134,52 @@ export function validateFile(file, { allowedTypes, maxBytes, typeError, sizeErro
     return sizeError;
   }
   return null;
+}
+
+export function validateJobForm({
+  title = "",
+  company = "",
+  location = "",
+  jobType = "",
+  salary = "",
+  description = "",
+  experienceLevel = "",
+  deadline = "",
+}) {
+  const errors = {};
+
+  if (String(title).trim().length < 3) {
+    errors.title = "Job title must be at least 3 characters.";
+  }
+  if (String(company).trim().length < 2) {
+    errors.company = "Company name must be at least 2 characters.";
+  }
+  if (String(location).trim().length < 2) {
+    errors.location = "Location must be at least 2 characters.";
+  }
+  if (!JOB_TYPES.includes(jobType)) {
+    errors.jobType = "Please select a valid job type.";
+  }
+  if (!String(salary).trim()) {
+    errors.salary = "Salary is required.";
+  }
+  if (String(description).trim().length < 20) {
+    errors.description = "Description must be at least 20 characters.";
+  }
+  if (!EXPERIENCE_LEVELS.includes(experienceLevel)) {
+    errors.experienceLevel = "Please select a valid experience level.";
+  }
+
+  if (!deadline) {
+    errors.deadline = "Application deadline is required.";
+  } else {
+    const parsed = new Date(deadline);
+    if (Number.isNaN(parsed.getTime())) {
+      errors.deadline = "Please enter a valid deadline date.";
+    } else if (parsed.getTime() <= Date.now()) {
+      errors.deadline = "Application deadline must be in the future.";
+    }
+  }
+
+  return errors;
 }

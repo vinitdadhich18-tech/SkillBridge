@@ -219,7 +219,15 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
           },
           { status: 201 }
         );
-      })
+      }),
+      http.get("*/api/jobs", () =>
+        HttpResponse.json({
+          success: true,
+          count: 0,
+          pagination: { currentPage: 1, totalPages: 0, totalJobs: 0 },
+          jobs: [],
+        })
+      )
     );
 
     render(
@@ -246,7 +254,10 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Recruiter Area" })
+      await screen.findByRole("heading", { name: "Recruiter Dashboard" })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Post your first job" })
     ).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
