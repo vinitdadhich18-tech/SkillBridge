@@ -251,4 +251,76 @@ describe("FE-07: Apply Form & Application History", () => {
       screen.getByRole("link", { name: "View submitted resume" })
     ).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("navigates across student application history pages", async () => {
+    mockStudent();
+    server.use(
+      http.get("*/api/applications/my", ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") || "1");
+        if (page === 2) {
+          return HttpResponse.json({
+            success: true,
+            count: 1,
+            pagination: {
+              currentPage: 2,
+              limit: 10,
+              totalApplications: 2,
+              totalPages: 2,
+              hasNextPage: false,
+              hasPreviousPage: true,
+            },
+            applications: [
+              {
+                _id: "app-2",
+                job: { _id: "j2", title: "Page Two Job", company: "Beta", location: "NYC" },
+                status: "Shortlisted",
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          });
+        }
+        return HttpResponse.json({
+          success: true,
+          count: 1,
+          pagination: {
+            currentPage: 1,
+            limit: 10,
+            totalApplications: 2,
+            totalPages: 2,
+            hasNextPage: true,
+            hasPreviousPage: false,
+          },
+          applications: [
+            {
+              _id: "app-1",
+              job: { _id: "j1", title: "Page One Job", company: "Acme", location: "Remote" },
+              status: "Applied",
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        });
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/student/applications"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Page One Job" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2 (2 applications)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Page Two Job" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2 (2 applications)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
 });

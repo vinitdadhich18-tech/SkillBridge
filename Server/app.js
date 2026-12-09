@@ -1,13 +1,22 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 
 const jobRoutes = require("./routes/jobRoutes");
 const authRoutes = require("./routes/authRoutes");
 const applicationRoutes = require("./routes/applicationRoutes");
-const { getAllowedOrigins } = require("./config/env");
+const { getAllowedOrigins, getTrustProxySetting } = require("./config/env");
 const { notFoundHandler, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
+
+app.set("trust proxy", getTrustProxySetting());
+
+app.use(
+    helmet({
+        crossOriginResourcePolicy: { policy: "cross-origin" }
+    })
+);
 
 app.use(
     cors({
@@ -37,6 +46,13 @@ app.use("/api/auth", authRoutes);
 app.use("/api/jobs", jobRoutes);
 
 app.use("/api/applications", applicationRoutes);
+
+app.get("/api/health", (req, res) => {
+    res.status(200).json({
+        success: true,
+        status: "ok"
+    });
+});
 
 app.get("/", (req, res) => {
     res.send("Welcome to SkillBridge API 🚀");

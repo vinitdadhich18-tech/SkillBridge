@@ -4,6 +4,10 @@ export function getJobs(query = {}) {
   return request("GET", "/jobs", { query });
 }
 
+export function getMyJobs(query = {}) {
+  return request("GET", "/jobs/mine", { query });
+}
+
 export function getJobById(id) {
   return request("GET", `/jobs/${encodeURIComponent(id)}`);
 }

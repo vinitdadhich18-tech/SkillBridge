@@ -6,6 +6,7 @@ const {
     updateJobSchema,
     jobQuerySchema
 } = require("../validators/jobValidator");
+const { paginationQuerySchema } = require("../validators/paginationValidator");
 
 const calculateSkillMatch = require("../utils/skillMatcher");
 
@@ -165,7 +166,7 @@ const getAllJobs = async (req, res) => {
         // Get paginated jobs (public response: expose only recruiter name, not email)
         const jobs = await Job.find(filter)
             .populate("createdBy", "name")
-            .sort({ createdAt: -1 })
+            .sort({ createdAt: -1, _id: -1 })
             .skip(skip)
             .limit(limitNumber);
 
@@ -199,6 +200,60 @@ const getAllJobs = async (req, res) => {
 
     } catch (error) {
 
+        console.error(error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+// =========================
+// GET MY JOBS (Recruiter)
+// =========================
+
+const getMyJobs = async (req, res) => {
+    try {
+        const queryResult = paginationQuerySchema.safeParse(req.query);
+
+        if (!queryResult.success) {
+            return res.status(400).json({
+                success: false,
+                message: queryResult.error.issues[0].message
+            });
+        }
+
+        const pageNumber = queryResult.data.page;
+        const limitNumber = Math.min(queryResult.data.limit, 50);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        const filter = { createdBy: req.user.id };
+        const totalJobs = await Job.countDocuments(filter);
+
+        const jobs = await Job.find(filter)
+            .populate("createdBy", "name")
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limitNumber);
+
+        const totalPages = Math.ceil(totalJobs / limitNumber);
+
+        return res.status(200).json({
+            success: true,
+            count: jobs.length,
+            pagination: {
+                currentPage: pageNumber,
+                limit: limitNumber,
+                totalJobs,
+                totalPages,
+                hasNextPage: pageNumber < totalPages,
+                hasPreviousPage: pageNumber > 1
+            },
+            jobs
+        });
+    } catch (error) {
         console.error(error);
 
         return res.status(500).json({
@@ -432,6 +487,7 @@ const deleteJob = async (req, res) => {
 module.exports = {
     createJob,
     getAllJobs,
+    getMyJobs,
     getJobById,
     getRecommendedJobs,
     updateJob,

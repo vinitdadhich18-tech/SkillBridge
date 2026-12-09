@@ -220,7 +220,7 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
           { status: 201 }
         );
       }),
-      http.get("*/api/jobs", () =>
+      http.get("*/api/jobs/mine", () =>
         HttpResponse.json({
           success: true,
           count: 0,

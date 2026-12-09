@@ -8,6 +8,7 @@ const roleMiddleware = require("../middleware/roleMiddleware");
 const {
     createJob,
     getAllJobs,
+    getMyJobs,
     getJobById,
     getRecommendedJobs,
     updateJob,
@@ -25,6 +26,13 @@ router.post(
 
 // Public routes
 router.get("/", getAllJobs);
+
+router.get(
+    "/mine",
+    authMiddleware,
+    roleMiddleware("recruiter"),
+    getMyJobs
+);
 
 router.get(
     "/recommended",

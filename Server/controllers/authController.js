@@ -9,6 +9,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const cloudinary = require("../config/cloudinary");
 const fs = require("fs");
+const { validateFileSignature } = require("../utils/fileSignature");
 
 const isValidRecruiterCode = (provided, expected) => {
     if (!provided || !expected) {
@@ -283,6 +284,8 @@ const replaceUserAsset = async ({
     res,
     fieldName,
     missingFileMessage,
+    allowedSignatures,
+    invalidSignatureMessage,
     cloudinaryUploadOptions,
     destroyOptions,
     successMessage
@@ -292,6 +295,20 @@ const replaceUserAsset = async ({
             return res.status(400).json({
                 success: false,
                 message: missingFileMessage
+            });
+        }
+
+        const hasValidSignature = await validateFileSignature(
+            req.file.path,
+            allowedSignatures
+        );
+
+        if (!hasValidSignature) {
+            safeUnlink(req.file.path);
+
+            return res.status(400).json({
+                success: false,
+                message: invalidSignatureMessage
             });
         }
 
@@ -388,6 +405,8 @@ const uploadResume = async (req, res) => {
         res,
         fieldName: "resume",
         missingFileMessage: "Please upload a PDF resume",
+        allowedSignatures: ["pdf"],
+        invalidSignatureMessage: "Invalid PDF file content",
         cloudinaryUploadOptions: {
             resource_type: "raw",
             folder: "SkillBridge/Resumes"
@@ -405,6 +424,8 @@ const uploadProfilePicture = async (req, res) => {
         res,
         fieldName: "profilePicture",
         missingFileMessage: "Please upload a profile picture",
+        allowedSignatures: ["png", "jpeg"],
+        invalidSignatureMessage: "Invalid image file content. Only valid JPG, JPEG and PNG images are allowed!",
         cloudinaryUploadOptions: {
             folder: "SkillBridge/ProfilePictures"
         },

@@ -365,4 +365,93 @@ describe("BE-02A: Global Middleware, CORS & Error Handling", () => {
             message: "Uploaded file exceeds the maximum allowed size"
         });
     });
+
+    it("6. Helmet security headers are applied to responses", async () => {
+        const res = await request(app).get("/");
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(res.headers["x-content-type-options"], "nosniff");
+        assert.strictEqual(res.headers["x-frame-options"], "SAMEORIGIN");
+        assert.strictEqual(res.headers["cross-origin-resource-policy"], "cross-origin");
+    });
+
+    it("7. Auth rate limiter returns HTTP 429 JSON when limit is exceeded", async () => {
+        const express = require("express");
+        const { createAuthRateLimiter } = require("../middleware/rateLimitMiddleware");
+
+        const rateLimitedApp = express();
+        rateLimitedApp.post(
+            "/test-login",
+            createAuthRateLimiter({ windowMs: 60 * 1000, max: 2 }),
+            (req, res) => res.status(200).json({ success: true })
+        );
+
+        const first = await request(rateLimitedApp).post("/test-login");
+        const second = await request(rateLimitedApp).post("/test-login");
+        const third = await request(rateLimitedApp).post("/test-login");
+
+        assert.strictEqual(first.status, 200);
+        assert.strictEqual(second.status, 200);
+        assert.strictEqual(third.status, 429);
+        assert.strictEqual(third.body.success, false);
+        assert.strictEqual(
+            third.body.message,
+            "Too many authentication attempts. Please try again later."
+        );
+    });
+
+    it("8. GET /api/health returns minimal JSON 200 ok status", async () => {
+        const res = await request(app).get("/api/health");
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(res.body, {
+            success: true,
+            status: "ok"
+        });
+    });
+
+    it("9. getTrustProxySetting parses TRUST_PROXY safely with false default", () => {
+        const { getTrustProxySetting } = require("../config/env");
+        const prev = process.env.TRUST_PROXY;
+        try {
+            delete process.env.TRUST_PROXY;
+            assert.strictEqual(getTrustProxySetting(), false);
+
+            process.env.TRUST_PROXY = "1";
+            assert.strictEqual(getTrustProxySetting(), 1);
+
+            process.env.TRUST_PROXY = "true";
+            assert.strictEqual(getTrustProxySetting(), true);
+
+            process.env.TRUST_PROXY = "false";
+            assert.strictEqual(getTrustProxySetting(), false);
+
+            process.env.TRUST_PROXY = "loopback";
+            assert.strictEqual(getTrustProxySetting(), "loopback");
+
+            process.env.TRUST_PROXY = "linklocal";
+            assert.strictEqual(getTrustProxySetting(), "linklocal");
+
+            process.env.TRUST_PROXY = "uniquelocal";
+            assert.strictEqual(getTrustProxySetting(), "uniquelocal");
+
+            process.env.TRUST_PROXY = "127.0.0.1";
+            assert.strictEqual(getTrustProxySetting(), "127.0.0.1");
+
+            process.env.TRUST_PROXY = "10.0.0.0/8, ::1/128";
+            assert.strictEqual(getTrustProxySetting(), "10.0.0.0/8, ::1/128");
+
+            for (const invalid of ["-1", "invalid-proxy", "999.999.999.999", "10.0.0.0/33", "::1/129"]) {
+                process.env.TRUST_PROXY = invalid;
+                assert.throws(
+                    () => getTrustProxySetting(),
+                    /Invalid TRUST_PROXY configuration/
+                );
+            }
+        } finally {
+            if (prev === undefined) {
+                delete process.env.TRUST_PROXY;
+            } else {
+                process.env.TRUST_PROXY = prev;
+            }
+        }
+    });
 });

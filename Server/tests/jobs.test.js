@@ -793,4 +793,92 @@ describe("BE-01B2: Job Integration Tests", () => {
             assert.strictEqual(res.body.message, "Invalid job ID");
         });
     });
+
+    // ==========================================
+    // 7. GET /api/jobs/mine
+    // ==========================================
+    describe("7. GET /api/jobs/mine", () => {
+        it("Unauthenticated request returns HTTP 401", async () => {
+            const res = await request(app).get("/api/jobs/mine");
+            assert.strictEqual(res.status, 401);
+            assert.strictEqual(res.body.success, false);
+        });
+
+        it("Student request returns HTTP 403", async () => {
+            const { token: studentToken } = await createTestUser({ role: "student" });
+            const res = await request(app)
+                .get("/api/jobs/mine")
+                .set("Authorization", `Bearer ${studentToken}`);
+
+            assert.strictEqual(res.status, 403);
+            assert.strictEqual(res.body.success, false);
+        });
+
+        it("Recruiter receives only own jobs (including expired) with pagination", async () => {
+            const { user: recA, token: recAToken } = await createTestUser({ role: "recruiter" });
+            const { user: recB } = await createTestUser({ role: "recruiter" });
+
+            await Job.create([
+                getValidJobPayload({
+                    title: "RecA Job 1",
+                    createdBy: recA._id,
+                    createdAt: new Date("2026-01-01T10:00:00.000Z")
+                }),
+                getValidJobPayload({
+                    title: "RecA Expired Job 2",
+                    createdBy: recA._id,
+                    deadline: new Date("2020-01-01T00:00:00.000Z"),
+                    createdAt: new Date("2026-01-02T10:00:00.000Z")
+                }),
+                getValidJobPayload({
+                    title: "RecA Job 3",
+                    createdBy: recA._id,
+                    createdAt: new Date("2026-01-03T10:00:00.000Z")
+                }),
+                getValidJobPayload({
+                    title: "RecB Foreign Job",
+                    createdBy: recB._id,
+                    createdAt: new Date("2026-01-04T10:00:00.000Z")
+                })
+            ]);
+
+            const page1 = await request(app)
+                .get("/api/jobs/mine?page=1&limit=2")
+                .set("Authorization", `Bearer ${recAToken}`);
+
+            assert.strictEqual(page1.status, 200);
+            assert.strictEqual(page1.body.success, true);
+            assert.strictEqual(page1.body.count, 2);
+            assert.deepStrictEqual(page1.body.pagination, {
+                currentPage: 1,
+                limit: 2,
+                totalJobs: 3,
+                totalPages: 2,
+                hasNextPage: true,
+                hasPreviousPage: false
+            });
+            assert.deepStrictEqual(
+                page1.body.jobs.map((j) => j.title),
+                ["RecA Job 3", "RecA Expired Job 2"]
+            );
+
+            const page2 = await request(app)
+                .get("/api/jobs/mine?page=2&limit=2")
+                .set("Authorization", `Bearer ${recAToken}`);
+
+            assert.strictEqual(page2.status, 200);
+            assert.strictEqual(page2.body.count, 1);
+            assert.strictEqual(page2.body.jobs[0].title, "RecA Job 1");
+        });
+
+        it("Invalid page or limit returns HTTP 400", async () => {
+            const { token: recToken } = await createTestUser({ role: "recruiter" });
+            const res = await request(app)
+                .get("/api/jobs/mine?page=0")
+                .set("Authorization", `Bearer ${recToken}`);
+
+            assert.strictEqual(res.status, 400);
+            assert.strictEqual(res.body.success, false);
+        });
+    });
 });

@@ -814,4 +814,94 @@ describe("BE-01B3: Application Integration Tests", () => {
             assert.equal(dbApp.status, "Applied");
         });
     });
+
+    // =========================================================================
+    // Suite E: Application Listing Pagination
+    // =========================================================================
+    describe("Application listing pagination", () => {
+        it("GET /api/applications/my supports page and limit pagination and rejects invalid query params", async () => {
+            const recruiter = await createRecruiter();
+            const student = await createStudentWithResume();
+            const job1 = await createActiveJob(recruiter.user._id, { title: "Job One" });
+            const job2 = await createActiveJob(recruiter.user._id, { title: "Job Two" });
+            const job3 = await createActiveJob(recruiter.user._id, { title: "Job Three" });
+
+            await createApplicationDoc(job1._id, student.user._id, {
+                createdAt: new Date("2026-01-01T10:00:00.000Z")
+            });
+            await createApplicationDoc(job2._id, student.user._id, {
+                createdAt: new Date("2026-01-02T10:00:00.000Z")
+            });
+            await createApplicationDoc(job3._id, student.user._id, {
+                createdAt: new Date("2026-01-03T10:00:00.000Z")
+            });
+
+            const page1 = await request(app)
+                .get("/api/applications/my?page=1&limit=2")
+                .set("Authorization", `Bearer ${student.token}`);
+
+            assert.equal(page1.status, 200);
+            assert.equal(page1.body.count, 2);
+            assert.deepEqual(page1.body.pagination, {
+                currentPage: 1,
+                limit: 2,
+                totalApplications: 3,
+                totalPages: 2,
+                hasNextPage: true,
+                hasPreviousPage: false
+            });
+            assert.deepEqual(
+                page1.body.applications.map((a) => a.job.title),
+                ["Job Three", "Job Two"]
+            );
+
+            const invalid = await request(app)
+                .get("/api/applications/my?page=0")
+                .set("Authorization", `Bearer ${student.token}`);
+
+            assert.equal(invalid.status, 400);
+            assert.equal(invalid.body.success, false);
+        });
+
+        it("GET /api/applications/job/:jobId supports page and limit pagination and rejects invalid query params", async () => {
+            const recruiter = await createRecruiter();
+            const job = await createActiveJob(recruiter.user._id);
+            const s1 = await createStudentWithResume({ name: "Applicant 1" });
+            const s2 = await createStudentWithResume({ name: "Applicant 2" });
+            const s3 = await createStudentWithResume({ name: "Applicant 3" });
+
+            await createApplicationDoc(job._id, s1.user._id, {
+                createdAt: new Date("2026-01-01T10:00:00.000Z")
+            });
+            await createApplicationDoc(job._id, s2.user._id, {
+                createdAt: new Date("2026-01-02T10:00:00.000Z")
+            });
+            await createApplicationDoc(job._id, s3.user._id, {
+                createdAt: new Date("2026-01-03T10:00:00.000Z")
+            });
+
+            const page2 = await request(app)
+                .get(`/api/applications/job/${job._id}?page=2&limit=2`)
+                .set("Authorization", `Bearer ${recruiter.token}`);
+
+            assert.equal(page2.status, 200);
+            assert.equal(page2.body.count, 1);
+            assert.deepEqual(page2.body.pagination, {
+                currentPage: 2,
+                limit: 2,
+                totalApplications: 3,
+                totalPages: 2,
+                hasNextPage: false,
+                hasPreviousPage: true
+            });
+            assert.equal(page2.body.applications[0].applicant.name, "Applicant 1");
+
+            const invalid = await request(app)
+                .get(`/api/applications/job/${job._id}?limit=abc`)
+                .set("Authorization", `Bearer ${recruiter.token}`);
+
+            assert.equal(invalid.status, 400);
+            assert.equal(invalid.body.success, false);
+        });
+    });
 });

@@ -80,4 +80,8 @@ const jobSchema = new mongoose.Schema({
     timestamps: true
 });
 
+jobSchema.index({ createdBy: 1, createdAt: -1, _id: -1 });
+jobSchema.index({ createdAt: -1, _id: -1 });
+jobSchema.index({ jobType: 1, experienceLevel: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Job", jobSchema);

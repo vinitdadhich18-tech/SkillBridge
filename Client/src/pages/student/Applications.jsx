@@ -3,39 +3,45 @@ import { Link } from "react-router-dom";
 import { getMyApplications } from "../../api/applications.js";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorMessage from "../../components/ErrorMessage.jsx";
+import Pagination from "../../components/Pagination.jsx";
 import Spinner from "../../components/Spinner.jsx";
 import StatusBadge from "../../components/StatusBadge.jsx";
 import { formatDate } from "../../utils/format.js";
 import { isHttpUrl } from "../../utils/validators.js";
 
 export default function StudentApplications() {
+  const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [result, setResult] = useState({
     key: null,
     applications: [],
+    pagination: null,
     error: "",
   });
 
-  const loading = result.key !== reloadKey;
-  const { applications, error } = result;
+  const requestKey = `${page}|${reloadKey}`;
+  const loading = result.key !== requestKey;
+  const { applications, pagination, error } = result;
 
   useEffect(() => {
     let active = true;
 
-    getMyApplications()
+    getMyApplications({ page, limit: 10 })
       .then((data) => {
         if (!active) return;
         setResult({
-          key: reloadKey,
+          key: requestKey,
           applications: data.applications || [],
+          pagination: data.pagination || null,
           error: "",
         });
       })
       .catch((err) => {
         if (!active) return;
         setResult({
-          key: reloadKey,
+          key: requestKey,
           applications: [],
+          pagination: null,
           error: err?.message || "Failed to load applications.",
         });
       });
@@ -43,7 +49,7 @@ export default function StudentApplications() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [page, requestKey]);
 
   return (
     <main className="container">
@@ -77,8 +83,9 @@ export default function StudentApplications() {
         )}
 
         {!loading && !error && applications.length > 0 && (
-          <div className="jobs-list">
-            {applications.map((appItem) => {
+          <>
+            <div className="jobs-list">
+              {applications.map((appItem) => {
               const resumeHref = isHttpUrl(appItem.resumeUrl)
                 ? appItem.resumeUrl
                 : null;
@@ -128,6 +135,12 @@ export default function StudentApplications() {
               );
             })}
           </div>
+          <Pagination
+            pagination={pagination}
+            itemLabel="applications"
+            onPageChange={setPage}
+          />
+          </>
         )}
       </div>
     </main>

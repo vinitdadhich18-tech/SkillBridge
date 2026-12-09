@@ -1,20 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteJob, getJobs } from "../../api/jobs.js";
-import { useAuth } from "../../auth/useAuth.js";
+import { deleteJob, getMyJobs } from "../../api/jobs.js";
 import Button from "../../components/Button.jsx";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorMessage from "../../components/ErrorMessage.jsx";
+import Pagination from "../../components/Pagination.jsx";
 import Spinner from "../../components/Spinner.jsx";
 import { formatDate, isDeadlineExpired } from "../../utils/format.js";
 
 export default function RecruiterDashboard() {
-  const { user } = useAuth();
+  const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [result, setResult] = useState({
     key: null,
     jobs: [],
+    pagination: null,
     error: "",
   });
 
@@ -22,31 +23,29 @@ export default function RecruiterDashboard() {
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  const loading = result.key !== reloadKey;
-  const { jobs, error } = result;
+  const requestKey = `${page}|${reloadKey}`;
+  const loading = result.key !== requestKey;
+  const { jobs, pagination, error } = result;
 
   useEffect(() => {
     let active = true;
 
-    getJobs({ limit: 50 })
+    getMyJobs({ page, limit: 10 })
       .then((data) => {
         if (!active) return;
-        const ownJobs = (data.jobs || []).filter((job) => {
-          const creatorId =
-            typeof job.createdBy === "object" ? job.createdBy?._id : job.createdBy;
-          return creatorId === user?.id;
-        });
         setResult({
-          key: reloadKey,
-          jobs: ownJobs,
+          key: requestKey,
+          jobs: data.jobs || [],
+          pagination: data.pagination || null,
           error: "",
         });
       })
       .catch((err) => {
         if (!active) return;
         setResult({
-          key: reloadKey,
+          key: requestKey,
           jobs: [],
+          pagination: null,
           error: err?.message || "Failed to load your job postings.",
         });
       });
@@ -54,7 +53,7 @@ export default function RecruiterDashboard() {
     return () => {
       active = false;
     };
-  }, [reloadKey, user?.id]);
+  }, [page, requestKey]);
 
   const handleConfirmDelete = async () => {
     if (!jobToDelete || deleting) return;
@@ -64,7 +63,11 @@ export default function RecruiterDashboard() {
     try {
       await deleteJob(jobToDelete._id);
       setJobToDelete(null);
-      setReloadKey((k) => k + 1);
+      if (jobs.length === 1 && page > 1) {
+        setPage((p) => p - 1);
+      } else {
+        setReloadKey((k) => k + 1);
+      }
     } catch (err) {
       setActionError(err?.message || "Failed to delete job.");
       setJobToDelete(null);
@@ -166,6 +169,14 @@ export default function RecruiterDashboard() {
               );
             })}
           </div>
+        )}
+
+        {!loading && !error && jobs.length > 0 && (
+          <Pagination
+            pagination={pagination}
+            itemLabel="jobs"
+            onPageChange={setPage}
+          />
         )}
       </div>
 

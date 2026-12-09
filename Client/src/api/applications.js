@@ -6,12 +6,14 @@ export function applyForJob(jobId, { coverLetter = "" } = {}) {
   });
 }
 
-export function getMyApplications() {
-  return request("GET", "/applications/my");
+export function getMyApplications(query = {}) {
+  return request("GET", "/applications/my", { query });
 }
 
-export function getJobApplications(jobId) {
-  return request("GET", `/applications/job/${encodeURIComponent(jobId)}`);
+export function getJobApplications(jobId, query = {}) {
+  return request("GET", `/applications/job/${encodeURIComponent(jobId)}`, {
+    query,
+  });
 }
 
 export function updateApplicationStatus(applicationId, status) {

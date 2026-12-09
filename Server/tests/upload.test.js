@@ -376,7 +376,7 @@ describe("BE-02C: Upload Safety, Cloudinary Ordering & Tests", () => {
             const res = await request(app)
                 .put("/api/auth/upload-profile-picture")
                 .set("Authorization", `Bearer ${token}`)
-                .attach("profilePicture", Buffer.from([0x89, 0x50, 0x4e, 0x47]), {
+                .attach("profilePicture", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), {
                     filename: "avatar.png",
                     contentType: "image/png"
                 });
@@ -437,6 +437,78 @@ describe("BE-02C: Upload Safety, Cloudinary Ordering & Tests", () => {
             assert.equal(res.status, 400);
             assert.equal(res.body.success, false);
             assert.equal(res.body.message, "Uploaded file exceeds the maximum allowed size");
+        });
+
+        it("Spoofed PDF (invalid magic bytes with application/pdf MIME) returns HTTP 400 and skips Cloudinary", async () => {
+            const { token } = await createTestUser({ role: "student" });
+            let cloudinaryCalled = false;
+            cloudinary.uploader.upload = async () => {
+                cloudinaryCalled = true;
+                return { secure_url: "https://example.com/fake.pdf", public_id: "fake" };
+            };
+
+            const res = await request(app)
+                .put("/api/auth/upload-resume")
+                .set("Authorization", `Bearer ${token}`)
+                .attach("resume", Buffer.from("MZ-not-a-real-pdf"), {
+                    filename: "spoofed.pdf",
+                    contentType: "application/pdf"
+                });
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.success, false);
+            assert.equal(res.body.message, "Invalid PDF file content");
+            assert.equal(cloudinaryCalled, false);
+            assert.equal(fs.readdirSync(UPLOAD_DIR).length, 0);
+        });
+
+        it("Spoofed profile picture (invalid magic bytes with image/png MIME) returns HTTP 400 and skips Cloudinary", async () => {
+            const { token } = await createTestUser({ role: "student" });
+            let cloudinaryCalled = false;
+            cloudinary.uploader.upload = async () => {
+                cloudinaryCalled = true;
+                return { secure_url: "https://example.com/fake.png", public_id: "fake" };
+            };
+
+            const res = await request(app)
+                .put("/api/auth/upload-profile-picture")
+                .set("Authorization", `Bearer ${token}`)
+                .attach("profilePicture", Buffer.from("not-a-png-header"), {
+                    filename: "spoofed.png",
+                    contentType: "image/png"
+                });
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.success, false);
+            assert.equal(
+                res.body.message,
+                "Invalid image file content. Only valid JPG, JPEG and PNG images are allowed!"
+            );
+            assert.equal(cloudinaryCalled, false);
+            assert.equal(fs.readdirSync(UPLOAD_DIR).length, 0);
+        });
+
+        it("Valid JPEG magic bytes succeed on profile picture upload", async () => {
+            const { token } = await createTestUser({ role: "student" });
+            cloudinary.uploader.upload = async () => ({
+                secure_url: "https://res.cloudinary.com/test-cloud/image/upload/v1/SkillBridge/ProfilePictures/pic.jpg",
+                public_id: "SkillBridge/ProfilePictures/pic_jpg"
+            });
+
+            const res = await request(app)
+                .put("/api/auth/upload-profile-picture")
+                .set("Authorization", `Bearer ${token}`)
+                .attach("profilePicture", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), {
+                    filename: "avatar.jpg",
+                    contentType: "image/jpeg"
+                });
+
+            assert.equal(res.status, 200);
+            assert.equal(res.body.success, true);
+            assert.equal(
+                res.body.user.profilePicture.url,
+                "https://res.cloudinary.com/test-cloud/image/upload/v1/SkillBridge/ProfilePictures/pic.jpg"
+            );
         });
     });
 });

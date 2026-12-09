@@ -12,6 +12,7 @@ const {
 
 const authMiddleware = require("../middleware/authMiddleware");
 const roleMiddleware = require("../middleware/roleMiddleware");
+const { authRateLimiter } = require("../middleware/rateLimitMiddleware");
 
 const {
     resumeUpload,
@@ -19,8 +20,8 @@ const {
 } = require("../middleware/uploadMiddleware");
 
 // Public Routes
-router.post("/signup", signup);
-router.post("/login", login);
+router.post("/signup", authRateLimiter, signup);
+router.post("/login", authRateLimiter, login);
 
 // Protected Routes
 router.get("/profile", authMiddleware, getProfile);

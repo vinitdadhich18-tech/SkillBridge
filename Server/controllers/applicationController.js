@@ -7,6 +7,7 @@ const {
     createApplicationSchema,
     updateApplicationStatusSchema
 } = require("../validators/applicationValidator");
+const { paginationQuerySchema } = require("../validators/paginationValidator");
 
 
 // ==========================================
@@ -141,20 +142,45 @@ const applyForJob = async (req, res) => {
 
 const getMyApplications = async (req, res) => {
     try {
+        const queryResult = paginationQuerySchema.safeParse(req.query);
 
-        const applications = await Application.find({
-            applicant: req.user.id
-        })
+        if (!queryResult.success) {
+            return res.status(400).json({
+                success: false,
+                message: queryResult.error.issues[0].message
+            });
+        }
+
+        const pageNumber = queryResult.data.page;
+        const limitNumber = Math.min(queryResult.data.limit, 50);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        const filter = { applicant: req.user.id };
+        const totalApplications = await Application.countDocuments(filter);
+
+        const applications = await Application.find(filter)
             .select("-resumePublicId")
             .populate(
                 "job",
                 "title company location jobType salary deadline"
             )
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limitNumber);
+
+        const totalPages = Math.ceil(totalApplications / limitNumber);
 
         return res.status(200).json({
             success: true,
             count: applications.length,
+            pagination: {
+                currentPage: pageNumber,
+                limit: limitNumber,
+                totalApplications,
+                totalPages,
+                hasNextPage: pageNumber < totalPages,
+                hasPreviousPage: pageNumber > 1
+            },
             applications
         });
 
@@ -203,19 +229,45 @@ const getJobApplications = async (req, res) => {
             });
         }
 
-        const applications = await Application.find({
-            job: job._id
-        })
+        const queryResult = paginationQuerySchema.safeParse(req.query);
+
+        if (!queryResult.success) {
+            return res.status(400).json({
+                success: false,
+                message: queryResult.error.issues[0].message
+            });
+        }
+
+        const pageNumber = queryResult.data.page;
+        const limitNumber = Math.min(queryResult.data.limit, 50);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        const filter = { job: job._id };
+        const totalApplications = await Application.countDocuments(filter);
+
+        const applications = await Application.find(filter)
             .select("-resumePublicId")
             .populate(
                 "applicant",
                 "name email skills college branch graduationYear profilePicture.url"
             )
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limitNumber);
+
+        const totalPages = Math.ceil(totalApplications / limitNumber);
 
         return res.status(200).json({
             success: true,
             count: applications.length,
+            pagination: {
+                currentPage: pageNumber,
+                limit: limitNumber,
+                totalApplications,
+                totalPages,
+                hasNextPage: pageNumber < totalPages,
+                hasPreviousPage: pageNumber > 1
+            },
             applications
         });
 

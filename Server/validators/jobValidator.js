@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { positiveIntQueryParam } = require("./paginationValidator");
 
 const createJobSchema = z.object({
     title: z
@@ -52,15 +53,6 @@ const createJobSchema = z.object({
 });
 
 const updateJobSchema = createJobSchema.partial();
-
-const positiveIntQueryParam = (name) =>
-    z
-        .string()
-        .trim()
-        .refine((val) => /^\d+$/.test(val) && parseInt(val, 10) >= 1, {
-            message: `${name} must be a positive integer`
-        })
-        .transform((val) => parseInt(val, 10));
 
 const jobQuerySchema = z.object({
     search: z

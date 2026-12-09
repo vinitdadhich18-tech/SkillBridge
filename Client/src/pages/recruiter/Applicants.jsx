@@ -7,32 +7,37 @@ import {
 import ApplicantCard from "../../components/ApplicantCard.jsx";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorMessage from "../../components/ErrorMessage.jsx";
+import Pagination from "../../components/Pagination.jsx";
 import Spinner from "../../components/Spinner.jsx";
 import { APPLICATION_STATUSES } from "../../utils/constants.js";
 
 export default function Applicants() {
   const { jobId } = useParams();
+  const [pageState, setPageState] = useState({ jobId, page: 1 });
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState("");
   const [result, setResult] = useState({
     key: null,
     applications: [],
+    pagination: null,
     error: "",
   });
 
-  const requestKey = `${jobId}|${reloadKey}`;
+  const page = pageState.jobId === jobId ? pageState.page : 1;
+  const requestKey = `${jobId}|${page}|${reloadKey}`;
   const loading = result.key !== requestKey;
-  const { applications, error } = result;
+  const { applications, pagination, error } = result;
 
   useEffect(() => {
     let active = true;
 
-    getJobApplications(jobId)
+    getJobApplications(jobId, { page, limit: 10 })
       .then((data) => {
         if (!active) return;
         setResult({
           key: requestKey,
           applications: data.applications || [],
+          pagination: data.pagination || null,
           error: "",
         });
       })
@@ -41,6 +46,7 @@ export default function Applicants() {
         setResult({
           key: requestKey,
           applications: [],
+          pagination: null,
           error: err?.message || "Failed to load applicants.",
         });
       });
@@ -48,7 +54,7 @@ export default function Applicants() {
     return () => {
       active = false;
     };
-  }, [jobId, requestKey]);
+  }, [jobId, page, requestKey]);
 
   const handleStatusChange = async (applicationId, nextStatus) => {
     const data = await updateApplicationStatus(applicationId, nextStatus);
@@ -146,6 +152,14 @@ export default function Applicants() {
               />
             ))}
           </div>
+        )}
+
+        {!loading && !error && applications.length > 0 && (
+          <Pagination
+            pagination={pagination}
+            itemLabel="applicants"
+            onPageChange={(nextPage) => setPageState({ jobId, page: nextPage })}
+          />
         )}
       </div>
     </main>

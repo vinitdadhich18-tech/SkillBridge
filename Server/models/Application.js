@@ -59,4 +59,7 @@ applicationSchema.index(
     }
 );
 
+applicationSchema.index({ applicant: 1, createdAt: -1, _id: -1 });
+applicationSchema.index({ job: 1, createdAt: -1, _id: -1 });
+
 module.exports = mongoose.model("Application", applicationSchema);

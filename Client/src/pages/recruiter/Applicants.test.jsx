@@ -218,4 +218,74 @@ describe("FE-09: Recruiter Applicants & Status Management", () => {
       "You are not authorized to view these applications"
     );
   });
+
+  it("navigates across applicant pages using Pagination", async () => {
+    mockRecruiterSession();
+    server.use(
+      http.get("*/api/applications/job/j1", ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") || "1");
+        if (page === 2) {
+          return HttpResponse.json({
+            success: true,
+            count: 1,
+            pagination: {
+              currentPage: 2,
+              limit: 10,
+              totalApplications: 2,
+              totalPages: 2,
+              hasNextPage: false,
+              hasPreviousPage: true,
+            },
+            applications: [
+              {
+                _id: "app-p2",
+                status: "Shortlisted",
+                resumeUrl: "https://res.cloudinary.com/test/p2.pdf",
+                createdAt: new Date().toISOString(),
+                applicant: { name: "Page Two Applicant", email: "p2@test.com", skills: [] },
+              },
+            ],
+          });
+        }
+        return HttpResponse.json({
+          success: true,
+          count: 1,
+          pagination: {
+            currentPage: 1,
+            limit: 10,
+            totalApplications: 2,
+            totalPages: 2,
+            hasNextPage: true,
+            hasPreviousPage: false,
+          },
+          applications: [
+            {
+              _id: "app-p1",
+              status: "Applied",
+              resumeUrl: "https://res.cloudinary.com/test/p1.pdf",
+              createdAt: new Date().toISOString(),
+              applicant: { name: "Page One Applicant", email: "p1@test.com", skills: [] },
+            },
+          ],
+        });
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/recruiter/jobs/j1/applicants"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Page One Applicant")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2 (2 applicants)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByText("Page Two Applicant")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2 (2 applicants)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
 });

@@ -46,8 +46,9 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
     window.localStorage.clear();
   });
 
-  it("lists only the recruiter's own jobs and deletes via ConfirmDialog", async () => {
+  it("fetches recruiter jobs from /api/jobs/mine and deletes via ConfirmDialog", async () => {
     mockRecruiterSession();
+    let hitMineEndpoint = false;
     let jobs = [
       {
         _id: "j1",
@@ -58,26 +59,18 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
         deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
         createdBy: { _id: "r1", name: "Hiring Manager" },
       },
-      {
-        _id: "j2",
-        title: "Other Recruiter Role",
-        company: "Beta",
-        location: "NYC",
-        jobType: "Contract",
-        deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
-        createdBy: { _id: "r2", name: "Other Recruiter" },
-      },
     ];
 
     server.use(
-      http.get("*/api/jobs", () =>
-        HttpResponse.json({
+      http.get("*/api/jobs/mine", () => {
+        hitMineEndpoint = true;
+        return HttpResponse.json({
           success: true,
           count: jobs.length,
           pagination: { currentPage: 1, totalPages: 1, totalJobs: jobs.length },
           jobs,
-        })
-      ),
+        });
+      }),
       http.delete("*/api/jobs/j1", () => {
         jobs = jobs.filter((j) => j._id !== "j1");
         return HttpResponse.json({
@@ -96,7 +89,7 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
     expect(
       await screen.findByRole("heading", { name: "My Open Role" })
     ).toBeInTheDocument();
-    expect(screen.queryByText("Other Recruiter Role")).not.toBeInTheDocument();
+    expect(hitMineEndpoint).toBe(true);
     expect(screen.getByText("Open")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -128,7 +121,7 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
           { status: 201 }
         );
       }),
-      http.get("*/api/jobs", () =>
+      http.get("*/api/jobs/mine", () =>
         HttpResponse.json({
           success: true,
           count: 0,
@@ -240,7 +233,7 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
           job: { _id: "j-own", ...body },
         });
       }),
-      http.get("*/api/jobs", () =>
+      http.get("*/api/jobs/mine", () =>
         HttpResponse.json({
           success: true,
           count: 0,
@@ -279,5 +272,79 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
         screen.getByRole("heading", { name: "Recruiter Dashboard" })
       ).toBeInTheDocument();
     });
+  });
+
+  it("paginates recruiter jobs via /api/jobs/mine", async () => {
+    mockRecruiterSession();
+    server.use(
+      http.get("*/api/jobs/mine", ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") || "1");
+        if (page === 2) {
+          return HttpResponse.json({
+            success: true,
+            count: 1,
+            pagination: {
+              currentPage: 2,
+              limit: 10,
+              totalJobs: 2,
+              totalPages: 2,
+              hasNextPage: false,
+              hasPreviousPage: true,
+            },
+            jobs: [
+              {
+                _id: "j-p2",
+                title: "Second Page Role",
+                company: "Acme",
+                location: "Remote",
+                jobType: "Full-Time",
+                deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
+              },
+            ],
+          });
+        }
+        return HttpResponse.json({
+          success: true,
+          count: 1,
+          pagination: {
+            currentPage: 1,
+            limit: 10,
+            totalJobs: 2,
+            totalPages: 2,
+            hasNextPage: true,
+            hasPreviousPage: false,
+          },
+          jobs: [
+            {
+              _id: "j-p1",
+              title: "First Page Role",
+              company: "Acme",
+              location: "Remote",
+              jobType: "Full-Time",
+              deadline: new Date(Date.now() + 7 * 86400000).toISOString(),
+            },
+          ],
+        });
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/recruiter"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "First Page Role" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2 (2 jobs)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Second Page Role" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2 (2 jobs)")).toBeInTheDocument();
   });
 });
