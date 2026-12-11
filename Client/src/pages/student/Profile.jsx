@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as authApi from "../../api/auth.js";
 import { useAuth } from "../../auth/useAuth.js";
 import Button from "../../components/Button.jsx";
@@ -28,6 +29,8 @@ function getInitials(name) {
 
 export default function StudentProfile() {
   const { user, updateUser } = useAuth();
+  const navigate = useNavigate();
+  const redirectTimerRef = useRef(null);
 
   const [bio, setBio] = useState(user?.bio || "");
   const [college, setCollege] = useState(user?.college || "");
@@ -46,9 +49,21 @@ export default function StudentProfile() {
   const [serverError, setServerError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
+    if (saving || redirecting) {
+      return;
+    }
     setServerError("");
     setSuccessMessage("");
 
@@ -86,7 +101,14 @@ export default function StudentProfile() {
     try {
       const data = await authApi.updateProfile(payload);
       updateUser(data.user);
-      setSuccessMessage(data.message || "Profile updated successfully.");
+      setSuccessMessage("Profile updated successfully!");
+      setRedirecting(true);
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+      redirectTimerRef.current = setTimeout(() => {
+        navigate("/student", { replace: true });
+      }, 2000);
     } catch (err) {
       setServerError(err?.message || "Failed to update profile.");
     } finally {
@@ -176,8 +198,26 @@ export default function StudentProfile() {
           )}
 
           {successMessage && (
-            <div className="alert-success" role="status" aria-live="polite">
-              {successMessage}
+            <div className="profile-success-banner" role="status" aria-live="polite">
+              <svg
+                className="profile-success-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              <div>
+                <p className="profile-success-title">{successMessage}</p>
+                <p className="profile-success-subtext">
+                  Returning to your dashboard...
+                </p>
+              </div>
             </div>
           )}
 
@@ -306,8 +346,12 @@ export default function StudentProfile() {
               </FormField>
             </fieldset>
 
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Save profile"}
+            <Button type="submit" disabled={saving || redirecting}>
+              {saving
+                ? "Saving..."
+                : redirecting
+                  ? "Redirecting..."
+                  : "Save profile"}
             </Button>
           </form>
         </Card>

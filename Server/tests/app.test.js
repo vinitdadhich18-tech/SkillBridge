@@ -1,4 +1,4 @@
-const { describe, it } = require("node:test");
+const { after, describe, it } = require("node:test");
 const assert = require("node:assert");
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
@@ -10,6 +10,11 @@ process.env.JWT_SECRET = "test-jwt-secret-key-skillbridge";
 process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
 process.env.CLOUDINARY_API_KEY = "test-key";
 process.env.CLOUDINARY_API_SECRET = "test-secret";
+
+const fs = require("fs");
+const os = require("os");
+const TEST_UPLOAD_DIR = path.join(os.tmpdir(), `skillbridge-app-test-${process.pid}`);
+process.env.UPLOAD_TEMP_DIR = TEST_UPLOAD_DIR;
 
 const app = require("../app");
 const serverDir = path.resolve(__dirname, "..");
@@ -233,6 +238,10 @@ describe("BE-01A: Baseline Express App & Test Infrastructure", () => {
 describe("BE-02A: Global Middleware, CORS & Error Handling", () => {
     const jwt = require("jsonwebtoken");
     const mongoose = require("mongoose");
+
+    after(() => {
+        fs.rmSync(TEST_UPLOAD_DIR, { recursive: true, force: true });
+    });
 
     it("1. Unknown route returns structured JSON 404", async () => {
         const res = await request(app).get("/api/nonexistent-route");

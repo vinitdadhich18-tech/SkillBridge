@@ -390,4 +390,61 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
       screen.queryByLabelText("Recruiter invitation code")
     ).not.toBeInTheDocument();
   });
+
+  it("shows recruiter invitation code guidance and distinguishes invalid vs unconfigured errors", async () => {
+    server.use(
+      http.post("*/api/auth/signup", async ({ request }) => {
+        const body = await request.json();
+        if (body.recruiterCode === "WRONG") {
+          return HttpResponse.json(
+            { success: false, message: "Invalid recruiter invitation code" },
+            { status: 403 }
+          );
+        }
+        return HttpResponse.json(
+          { success: false, message: "Recruiter registration is not configured" },
+          { status: 403 }
+        );
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/signup?role=recruiter"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const guidanceText =
+      "Enter the invitation code provided by the SkillBridge administrator. Don't have a code? Contact the SkillBridge team to request recruiter access.";
+    expect(screen.getByText(guidanceText)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Full name"), {
+      target: { value: "Recruiter Jane" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "jane@company.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.change(screen.getByLabelText("Recruiter invitation code"), {
+      target: { value: "WRONG" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The recruiter invitation code is incorrect. Please check the code provided by the SkillBridge administrator and try again."
+    );
+
+    fireEvent.change(screen.getByLabelText("Recruiter invitation code"), {
+      target: { value: "ANY-CODE" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Recruiter registration is not configured by the administrator. Please contact the SkillBridge team to request recruiter access."
+      );
+    });
+  });
 });

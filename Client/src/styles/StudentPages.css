@@ -427,3 +427,54 @@
     color: var(--color-text-muted);
   }
 }
+
+/* Profile update success banner */
+@keyframes profileSuccessSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.profile-success-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid #a7f3d0;
+  background-color: #ecfdf5;
+  color: #065f46;
+  box-shadow: var(--shadow-sm);
+  animation: profileSuccessSlideIn 240ms ease-out;
+}
+
+.profile-success-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: #059669;
+}
+
+.profile-success-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.profile-success-subtext {
+  margin: 2px 0 0;
+  font-size: 0.8125rem;
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-success-banner {
+    animation: none;
+  }
+}

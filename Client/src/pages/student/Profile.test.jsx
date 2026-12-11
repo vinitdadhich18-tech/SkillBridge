@@ -117,8 +117,10 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
       skills: ["JavaScript"],
     });
 
+    let updateCalls = 0;
     server.use(
       http.put("*/api/auth/profile", async ({ request }) => {
+        updateCalls += 1;
         const body = await request.json();
         expect(body.bio).toBe("Full-stack engineer");
         expect(body.graduationYear).toBe(2026);
@@ -128,7 +130,13 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
           message: "Profile updated successfully",
           user: { ...student, ...body },
         });
-      })
+      }),
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json({ success: true, count: 0, jobs: [] })
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({ success: true, count: 0, applications: [] })
+      )
     );
 
     render(
@@ -185,7 +193,18 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     expect(
-      await screen.findByText("Profile updated successfully")
+      await screen.findByText("Profile updated successfully!")
+    ).toBeInTheDocument();
+    expect(updateCalls).toBe(1);
+    expect(screen.getByRole("button", { name: "Redirecting..." })).toBeDisabled();
+
+    // Automatically navigates back to Student Dashboard after ~2 seconds
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Student Dashboard" },
+        { timeout: 3500 }
+      )
     ).toBeInTheDocument();
   });
 
@@ -215,6 +234,9 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
       "Profile save rejected by server"
     );
     expect(screen.getByLabelText("Bio")).toHaveValue("Unsaved edit");
+    expect(
+      screen.getByRole("heading", { name: "Student Profile" })
+    ).toBeInTheDocument();
   });
 
   it("rejects wrong file types and oversized files client-side without calling the API", async () => {

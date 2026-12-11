@@ -62,5 +62,4 @@ This report summarizes the completed 7-phase frontend redesign implemented under
 
 ## 5. Known Limitations
 1. **Live Chrome browser QA not executed:** Interactive Chrome viewport checks (`375px` / `768px` / `1024px` / `1280px` / `1440px` overlap), Lighthouse performance/a11y traces, axe browser extension scans, and cross-browser (Firefox/Safari) checks could not run in this environment because Chrome remote debugging (`chrome://inspect/#remote-debugging`) is not enabled.
-2. **Backend parallel test upload-directory contention:** Running `Server/tests/app.test.js` and `Server/tests/upload.test.js` in parallel can rarely race on `Server/uploads/` during `Oversized profile picture` tests.
-3. **Client-side status filtering on paginated lists:** `student/Applications.jsx` and `recruiter/Applicants.jsx` filter by status on the currently loaded `limit: 10` page because the backend does not expose a `?status=` query parameter.
+2. **Client-side status filtering on paginated lists:** `student/Applications.jsx` and `recruiter/Applicants.jsx` filter by status on the currently loaded `limit: 10` page because the backend does not expose a `?status=` query parameter.

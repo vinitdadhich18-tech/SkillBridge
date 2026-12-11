@@ -1,3 +1,9 @@
+const os = require("os");
+const path = require("path");
+
+const TEST_UPLOAD_DIR = path.join(os.tmpdir(), `skillbridge-upload-test-${process.pid}`);
+process.env.UPLOAD_TEMP_DIR = TEST_UPLOAD_DIR;
+
 // Set test-only environment variables before importing app or models
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-jwt-secret-key-skillbridge";
@@ -7,7 +13,6 @@ process.env.CLOUDINARY_API_SECRET = "test-secret";
 delete process.env.MONGO_URI;
 
 const fs = require("fs");
-const path = require("path");
 const { describe, it, before, after, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
@@ -19,7 +24,7 @@ const User = require("../models/User");
 const cloudinary = require("../config/cloudinary");
 const { connectTestDB, clearTestDB, disconnectTestDB } = require("./helpers/db");
 
-const UPLOAD_DIR = path.resolve(__dirname, "..", "uploads");
+const UPLOAD_DIR = TEST_UPLOAD_DIR;
 
 describe("BE-02C: Upload Safety, Cloudinary Ordering & Tests", () => {
     let originalUpload;
@@ -34,6 +39,7 @@ describe("BE-02C: Upload Safety, Cloudinary Ordering & Tests", () => {
 
     after(async () => {
         await disconnectTestDB();
+        fs.rmSync(UPLOAD_DIR, { recursive: true, force: true });
     });
 
     beforeEach(async () => {

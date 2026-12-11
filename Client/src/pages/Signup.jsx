@@ -78,7 +78,18 @@ export default function Signup() {
       const destination = user?.role === "recruiter" ? "/recruiter" : "/student";
       navigate(destination, { replace: true });
     } catch (err) {
-      setServerError(err?.message || "Unable to create account. Please try again.");
+      const msg = err?.message || "";
+      if (msg === "Recruiter registration is not configured") {
+        setServerError(
+          "Recruiter registration is not configured by the administrator. Please contact the SkillBridge team to request recruiter access."
+        );
+      } else if (msg === "Invalid recruiter invitation code") {
+        setServerError(
+          "The recruiter invitation code is incorrect. Please check the code provided by the SkillBridge administrator and try again."
+        );
+      } else {
+        setServerError(msg || "Unable to create account. Please try again.");
+      }
       setTimeout(() => errorBannerRef.current?.focus(), 0);
     } finally {
       setSubmitting(false);
@@ -188,11 +199,14 @@ export default function Signup() {
               aria-invalid={Boolean(fieldErrors.recruiterCode)}
               aria-describedby={
                 fieldErrors.recruiterCode
-                  ? "signup-recruiter-code-error"
-                  : undefined
+                  ? "signup-recruiter-code-error signup-recruiter-code-hint"
+                  : "signup-recruiter-code-hint"
               }
               required
             />
+            <p id="signup-recruiter-code-hint" className="form-hint">
+              Enter the invitation code provided by the SkillBridge administrator. Don&apos;t have a code? Contact the SkillBridge team to request recruiter access.
+            </p>
           </FormField>
         )}
 

@@ -3,7 +3,9 @@ const path = require("path");
 const crypto = require("crypto");
 const multer = require("multer");
 
-const UPLOAD_DIR = path.resolve(__dirname, "..", "uploads");
+const UPLOAD_DIR = process.env.UPLOAD_TEMP_DIR
+    ? path.resolve(process.env.UPLOAD_TEMP_DIR)
+    : path.resolve(__dirname, "..", "uploads");
 
 const MIME_EXTENSIONS = {
     "application/pdf": ".pdf",
