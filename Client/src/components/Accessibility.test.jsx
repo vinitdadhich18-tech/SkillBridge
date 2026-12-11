@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -74,5 +75,80 @@ describe("FE-10: Polish, Accessibility & Resilience", () => {
     expect(
       await screen.findByText("Please enter a valid email address.")
     ).toBeInTheDocument();
+  });
+
+  it("ConfirmDialog traps Tab focus, preserves trigger across pending state, and restores focus on close", () => {
+    function DialogHarness() {
+      const [open, setOpen] = useState(false);
+      const [pending, setPending] = useState(false);
+
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open dialog
+          </button>
+          <ConfirmDialog
+            open={open}
+            title="Delete item"
+            description="This action cannot be undone."
+            confirmLabel="Delete"
+            pending={pending}
+            onConfirm={() => setPending(true)}
+            onCancel={() => setOpen(false)}
+          />
+        </div>
+      );
+    }
+
+    render(<DialogHarness />);
+
+    const trigger = screen.getByRole("button", { name: "Open dialog" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+    const confirmBtn = screen.getByRole("button", { name: "Delete" });
+    expect(cancelBtn).toHaveFocus();
+
+    // Shift+Tab from first button wraps to last button
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(confirmBtn).toHaveFocus();
+
+    // Tab from last button wraps to first button
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(cancelBtn).toHaveFocus();
+
+    // Toggling pending should not steal/overwrite trigger focus restoration
+    fireEvent.click(confirmBtn);
+    expect(screen.getByRole("button", { name: "Deleting..." })).toBeDisabled();
+
+    // Close via Cancel button after simulated reset or Escape when not pending
+    cleanup();
+    function CloseHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Trigger delete
+          </button>
+          <ConfirmDialog
+            open={open}
+            title="Confirm"
+            description="Proceed?"
+            onConfirm={() => setOpen(false)}
+            onCancel={() => setOpen(false)}
+          />
+        </div>
+      );
+    }
+
+    render(<CloseHarness />);
+    const closeTrigger = screen.getByRole("button", { name: "Trigger delete" });
+    closeTrigger.focus();
+    fireEvent.click(closeTrigger);
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(closeTrigger).toHaveFocus();
   });
 });

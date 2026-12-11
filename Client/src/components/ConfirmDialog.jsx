@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { trapFocusInContainer } from "../utils/focusTrap.js";
 import Button from "./Button.jsx";
 
 export default function ConfirmDialog({
@@ -11,21 +12,43 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
+  const dialogRef = useRef(null);
   const cancelRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const pendingRef = useRef(pending);
+  const onCancelRef = useRef(onCancel);
 
   useEffect(() => {
-    if (!open) return undefined;
+    pendingRef.current = pending;
+  }, [pending]);
+
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    previousFocusRef.current = document.activeElement;
     cancelRef.current?.focus();
 
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && !pending) {
-        onCancel();
+      if (event.key === "Escape" && !pendingRef.current) {
+        onCancelRef.current?.();
+        return;
       }
+      trapFocusInContainer(event, dialogRef.current);
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, pending, onCancel]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus?.();
+      previousFocusRef.current = null;
+    };
+  }, [open]);
 
   if (!open) {
     return null;
@@ -34,6 +57,7 @@ export default function ConfirmDialog({
   return (
     <div className="dialog-backdrop" role="presentation">
       <div
+        ref={dialogRef}
         className="page-card dialog-card"
         role="dialog"
         aria-modal="true"

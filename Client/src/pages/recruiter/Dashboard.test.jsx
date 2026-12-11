@@ -338,6 +338,7 @@ describe("FE-08: Recruiter Dashboard & Job Management", () => {
     expect(
       await screen.findByRole("heading", { name: "First Page Role" })
     ).toBeInTheDocument();
+    expect(screen.getByText("Total jobs posted")).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 2 (2 jobs)")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));

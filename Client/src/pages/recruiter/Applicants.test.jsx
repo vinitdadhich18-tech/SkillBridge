@@ -288,4 +288,60 @@ describe("FE-09: Recruiter Applicants & Status Management", () => {
     expect(screen.getByText("Page 2 of 2 (2 applicants)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
+
+  it("filters applicants by search query and opens/closes Candidate Details drawer", async () => {
+    mockRecruiterSession();
+    server.use(
+      http.get("*/api/applications/job/j1", () =>
+        HttpResponse.json({
+          success: true,
+          count: sampleApplications.length,
+          applications: sampleApplications,
+        })
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/recruiter/jobs/j1/applicants"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Alice Student" })
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search applicants"), {
+      target: { value: "Python" },
+    });
+
+    expect(
+      screen.queryByRole("heading", { name: "Alice Student" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Bob Candidate" })
+    ).toBeInTheDocument();
+
+    const detailsBtn = screen.getByRole("button", { name: "Details" });
+    detailsBtn.focus();
+    fireEvent.click(detailsBtn);
+    const drawer = screen.getByRole("dialog", { name: "Candidate details" });
+    expect(drawer).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole("button", { name: "Close" });
+    const resumeLink = screen.getByRole("link", { name: "Open resume snapshot" });
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(resumeLink).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Candidate details" })
+    ).not.toBeInTheDocument();
+    expect(detailsBtn).toHaveFocus();
+  });
 });
