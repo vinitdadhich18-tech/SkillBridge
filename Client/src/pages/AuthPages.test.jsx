@@ -309,4 +309,76 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Email already registered");
     });
   });
+
+  it("toggles password visibility, focuses first invalid field, and disables submit while loading", async () => {
+    server.use(
+      http.post("*/api/auth/login", async () => {
+        await new Promise((r) => setTimeout(r, 80));
+        return HttpResponse.json(
+          { success: false, message: "Invalid Credentials" },
+          { status: 401 }
+        );
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    const passwordInput = screen.getByLabelText("Password");
+    const toggleBtn = screen.getByRole("button", { name: "Show password" });
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggleBtn);
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Invalid submit focuses Email field
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByText("Please enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+
+    // Valid submit shows loading state with disabled + aria-busy
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(passwordInput, {
+      target: { value: "password123" },
+    });
+    const submitBtn = screen.getByRole("button", { name: "Log in" });
+    fireEvent.click(submitBtn);
+
+    expect(submitBtn).toBeDisabled();
+    expect(submitBtn).toHaveAttribute("aria-busy", "true");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid Credentials");
+  });
+
+  it("preselects signup role from ?role= query param and falls back safely for invalid values", () => {
+    render(
+      <MemoryRouter initialEntries={["/signup?role=recruiter"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByLabelText("Account type")).toHaveValue("recruiter");
+    expect(screen.getByLabelText("Recruiter invitation code")).toBeInTheDocument();
+
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={["/signup?role=admin"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByLabelText("Account type")).toHaveValue("student");
+    expect(
+      screen.queryByLabelText("Recruiter invitation code")
+    ).not.toBeInTheDocument();
+  });
 });
