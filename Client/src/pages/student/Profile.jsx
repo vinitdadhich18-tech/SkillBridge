@@ -5,6 +5,8 @@ import Button from "../../components/Button.jsx";
 import FileUpload from "../../components/FileUpload.jsx";
 import FormField from "../../components/FormField.jsx";
 import TagInput from "../../components/TagInput.jsx";
+import Card from "../../components/ui/Card.jsx";
+import PageHeader from "../../components/ui/PageHeader.jsx";
 import {
   PROFILE_PICTURE_ACCEPT,
   PROFILE_PICTURE_ALLOWED_TYPES,
@@ -14,6 +16,15 @@ import {
   RESUME_MAX_BYTES,
 } from "../../utils/constants.js";
 import { isHttpUrl, validateProfile } from "../../utils/validators.js";
+import "../../styles/StudentPages.css";
+
+function getInitials(name) {
+  const parts = String(name || "S")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2);
+  return parts.map((p) => p[0]?.toUpperCase() || "").join("") || "S";
+}
 
 export default function StudentProfile() {
   const { user, updateUser } = useAuth();
@@ -27,7 +38,9 @@ export default function StudentProfile() {
   const [github, setGithub] = useState(user?.github || "");
   const [linkedin, setLinkedin] = useState(user?.linkedin || "");
   const [portfolio, setPortfolio] = useState(user?.portfolio || "");
-  const [skills, setSkills] = useState(Array.isArray(user?.skills) ? user.skills : []);
+  const [skills, setSkills] = useState(
+    Array.isArray(user?.skills) ? user.skills : []
+  );
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState("");
@@ -97,16 +110,65 @@ export default function StudentProfile() {
   const pictureUrl = isHttpUrl(user?.profilePicture?.url)
     ? user.profilePicture.url
     : null;
+  const githubUrl = isHttpUrl(user?.github) ? user.github : null;
+  const linkedinUrl = isHttpUrl(user?.linkedin) ? user.linkedin : null;
+  const portfolioUrl = isHttpUrl(user?.portfolio) ? user.portfolio : null;
+
+  const academicSummary = [user?.college, user?.branch, user?.graduationYear]
+    .filter(Boolean)
+    .join(" • ");
 
   return (
-    <main className="container">
-      <div className="profile-layout">
-        <section className="page-card">
-          <h1>Student Profile</h1>
-          <p className="muted-text">
-            Keep your academic details, links, skills, and resume up to date.
-          </p>
+    <main className="app-shell-main">
+      <PageHeader
+        title="Student Profile"
+        description="Keep your academic details, links, skills, and resume up to date."
+      />
 
+      <section className="profile-hero-header">
+        {pictureUrl ? (
+          <img
+            src={pictureUrl}
+            alt={`${user?.name || "Student"} profile picture`}
+            className="profile-avatar-circle"
+          />
+        ) : (
+          <div className="profile-avatar-fallback" aria-hidden="true">
+            {getInitials(user?.name)}
+          </div>
+        )}
+
+        <div>
+          <h2 style={{ margin: 0 }}>{user?.name || "Student"}</h2>
+          {academicSummary && (
+            <p className="muted-text" style={{ margin: "4px 0 0" }}>
+              {academicSummary}
+            </p>
+          )}
+          {(githubUrl || linkedinUrl || portfolioUrl) && (
+            <div className="profile-links-row">
+              {githubUrl && (
+                <a href={githubUrl} target="_blank" rel="noopener noreferrer">
+                  GitHub
+                </a>
+              )}
+              {linkedinUrl && (
+                <a href={linkedinUrl} target="_blank" rel="noopener noreferrer">
+                  LinkedIn
+                </a>
+              )}
+              {portfolioUrl && (
+                <a href={portfolioUrl} target="_blank" rel="noopener noreferrer">
+                  Portfolio
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="profile-layout">
+        <Card as="section">
           {serverError && (
             <div className="alert-error" role="alert" aria-live="polite">
               {serverError}
@@ -120,124 +182,140 @@ export default function StudentProfile() {
           )}
 
           <form className="form-stack" onSubmit={handleProfileSubmit} noValidate>
-            <FormField id="profile-bio" label="Bio" error={fieldErrors.bio}>
-              <textarea
-                id="profile-bio"
-                rows={3}
-                className="form-input"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.bio)}
-                aria-describedby={fieldErrors.bio ? "profile-bio-error" : undefined}
-              />
-            </FormField>
+            <fieldset className="profile-fieldset">
+              <legend>About</legend>
+              <FormField id="profile-bio" label="Bio" error={fieldErrors.bio}>
+                <textarea
+                  id="profile-bio"
+                  rows={3}
+                  className="form-input"
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.bio)}
+                  aria-describedby={
+                    fieldErrors.bio ? "profile-bio-error" : undefined
+                  }
+                />
+              </FormField>
+            </fieldset>
 
-            <FormField id="profile-college" label="College" error={fieldErrors.college}>
-              <input
+            <fieldset className="profile-fieldset">
+              <legend>Education</legend>
+              <FormField
                 id="profile-college"
-                type="text"
-                className="form-input"
-                value={college}
-                onChange={(e) => setCollege(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.college)}
-              />
-            </FormField>
+                label="College"
+                error={fieldErrors.college}
+              >
+                <input
+                  id="profile-college"
+                  type="text"
+                  className="form-input"
+                  value={college}
+                  onChange={(e) => setCollege(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.college)}
+                />
+              </FormField>
 
-            <FormField id="profile-branch" label="Branch" error={fieldErrors.branch}>
-              <input
+              <FormField
                 id="profile-branch"
-                type="text"
-                className="form-input"
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.branch)}
-              />
-            </FormField>
+                label="Branch"
+                error={fieldErrors.branch}
+              >
+                <input
+                  id="profile-branch"
+                  type="text"
+                  className="form-input"
+                  value={branch}
+                  onChange={(e) => setBranch(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.branch)}
+                />
+              </FormField>
 
-            <FormField
-              id="profile-grad-year"
-              label="Graduation year"
-              error={fieldErrors.graduationYear}
-            >
-              <input
+              <FormField
                 id="profile-grad-year"
-                type="number"
-                inputMode="numeric"
-                className="form-input"
-                value={graduationYear}
-                onChange={(e) => setGraduationYear(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.graduationYear)}
-              />
-            </FormField>
+                label="Graduation year"
+                error={fieldErrors.graduationYear}
+              >
+                <input
+                  id="profile-grad-year"
+                  type="number"
+                  inputMode="numeric"
+                  className="form-input"
+                  value={graduationYear}
+                  onChange={(e) => setGraduationYear(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.graduationYear)}
+                />
+              </FormField>
+            </fieldset>
 
-            <FormField id="profile-github" label="GitHub URL" error={fieldErrors.github}>
-              <input
+            <fieldset className="profile-fieldset">
+              <legend>Skills</legend>
+              <TagInput
+                id="profile-skills"
+                label="Skills"
+                tags={skills}
+                onChange={setSkills}
+              />
+            </fieldset>
+
+            <fieldset className="profile-fieldset">
+              <legend>Links</legend>
+              <FormField
                 id="profile-github"
-                type="url"
-                className="form-input"
-                value={github}
-                onChange={(e) => setGithub(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.github)}
-              />
-            </FormField>
+                label="GitHub URL"
+                error={fieldErrors.github}
+              >
+                <input
+                  id="profile-github"
+                  type="url"
+                  className="form-input"
+                  value={github}
+                  onChange={(e) => setGithub(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.github)}
+                />
+              </FormField>
 
-            <FormField
-              id="profile-linkedin"
-              label="LinkedIn URL"
-              error={fieldErrors.linkedin}
-            >
-              <input
+              <FormField
                 id="profile-linkedin"
-                type="url"
-                className="form-input"
-                value={linkedin}
-                onChange={(e) => setLinkedin(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.linkedin)}
-              />
-            </FormField>
+                label="LinkedIn URL"
+                error={fieldErrors.linkedin}
+              >
+                <input
+                  id="profile-linkedin"
+                  type="url"
+                  className="form-input"
+                  value={linkedin}
+                  onChange={(e) => setLinkedin(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.linkedin)}
+                />
+              </FormField>
 
-            <FormField
-              id="profile-portfolio"
-              label="Portfolio URL"
-              error={fieldErrors.portfolio}
-            >
-              <input
+              <FormField
                 id="profile-portfolio"
-                type="url"
-                className="form-input"
-                value={portfolio}
-                onChange={(e) => setPortfolio(e.target.value)}
-                aria-invalid={Boolean(fieldErrors.portfolio)}
-              />
-            </FormField>
-
-            <TagInput
-              id="profile-skills"
-              label="Skills"
-              tags={skills}
-              onChange={setSkills}
-            />
+                label="Portfolio URL"
+                error={fieldErrors.portfolio}
+              >
+                <input
+                  id="profile-portfolio"
+                  type="url"
+                  className="form-input"
+                  value={portfolio}
+                  onChange={(e) => setPortfolio(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.portfolio)}
+                />
+              </FormField>
+            </fieldset>
 
             <Button type="submit" disabled={saving}>
               {saving ? "Saving..." : "Save profile"}
             </Button>
           </form>
-        </section>
+        </Card>
 
-        <section className="page-card">
+        <Card as="section">
           <h2>Documents &amp; Photo</h2>
 
           <div className="form-stack">
-            {pictureUrl && (
-              <div className="avatar-preview">
-                <img
-                  src={pictureUrl}
-                  alt={`${user?.name || "Student"} profile picture`}
-                  className="avatar-img"
-                />
-              </div>
-            )}
-
             <FileUpload
               id="profile-picture-upload"
               label="Profile picture"
@@ -248,6 +326,7 @@ export default function StudentProfile() {
               typeError="Only JPG, JPEG and PNG images are allowed!"
               sizeError="Profile picture must be 5 MB or smaller."
               onUpload={handlePictureUpload}
+              showImagePreview
             />
 
             <hr className="divider" />
@@ -264,7 +343,7 @@ export default function StudentProfile() {
             )}
 
             <FileUpload
-              id="resume-upload"
+              id="profile-resume-upload"
               label="Resume (PDF)"
               accept={RESUME_ACCEPT}
               hint="PDF up to 2 MB"
@@ -275,7 +354,7 @@ export default function StudentProfile() {
               onUpload={handleResumeUpload}
             />
           </div>
-        </section>
+        </Card>
       </div>
     </main>
   );

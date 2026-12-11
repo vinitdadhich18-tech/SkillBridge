@@ -1,3 +1,13 @@
+import Chip from "./ui/Chip.jsx";
+
+const STATUS_VARIANTS = {
+  Applied: "info",
+  "Under Review": "neutral",
+  Shortlisted: "warning",
+  Rejected: "danger",
+  Accepted: "success",
+};
+
 const STATUS_CLASSES = {
   Applied: "status-applied",
   "Under Review": "status-under-review",
@@ -7,6 +17,11 @@ const STATUS_CLASSES = {
 };
 
 export default function StatusBadge({ status }) {
+  const variant = STATUS_VARIANTS[status] || "neutral";
   const modifier = STATUS_CLASSES[status] || "";
-  return <span className={`badge status-badge ${modifier}`.trim()}>{status}</span>;
+  return (
+    <Chip variant={variant} className={`badge status-badge ${modifier}`.trim()}>
+      {status}
+    </Chip>
+  );
 }

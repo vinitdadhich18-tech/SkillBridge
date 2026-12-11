@@ -4,7 +4,10 @@ import { getRecommendedJobs } from "../../api/jobs.js";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorMessage from "../../components/ErrorMessage.jsx";
 import JobCard from "../../components/JobCard.jsx";
-import Spinner from "../../components/Spinner.jsx";
+import Card from "../../components/ui/Card.jsx";
+import PageHeader from "../../components/ui/PageHeader.jsx";
+import Skeleton from "../../components/ui/Skeleton.jsx";
+import "../../styles/StudentPages.css";
 
 export default function Recommended() {
   const [reloadKey, setReloadKey] = useState(0);
@@ -56,14 +59,14 @@ export default function Recommended() {
   }, [reloadKey]);
 
   return (
-    <main className="container">
-      <section className="page-card">
-        <h1>Recommended Jobs</h1>
-        <p className="muted-text">
-          Jobs matched and ranked by the backend based on your profile skills.
-        </p>
+    <main className="app-shell-main">
+      <PageHeader
+        title="Recommended Jobs"
+        description="Jobs matched and ranked by the backend based on your profile skills."
+      />
 
-        {!loading && userSkills.length > 0 && (
+      {!loading && userSkills.length > 0 && (
+        <Card className="stack-sm" style={{ marginBottom: "var(--space-5)" }}>
           <div className="hero-actions">
             <span className="muted-text">Your skills:</span>
             <ul className="tag-list" aria-label="Your skills">
@@ -74,11 +77,21 @@ export default function Recommended() {
               ))}
             </ul>
           </div>
-        )}
-      </section>
+        </Card>
+      )}
 
       <div className="jobs-results">
-        {loading && <Spinner label="Loading recommendations..." />}
+        {loading && (
+          <div role="status" aria-live="polite" className="jobs-list">
+            <span className="sr-only">Loading recommendations...</span>
+            {[0, 1, 2].map((idx) => (
+              <Card key={idx} className="stack-sm">
+                <Skeleton width="45%" height="1.5rem" />
+                <Skeleton width="35%" height="1rem" />
+              </Card>
+            ))}
+          </div>
+        )}
 
         {!loading && needsSkills && (
           <EmptyState

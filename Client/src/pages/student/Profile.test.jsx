@@ -60,6 +60,36 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
       skills: ["JavaScript", "Node.js"],
       resume: { url: "https://res.cloudinary.com/test/resume.pdf" },
     });
+    server.use(
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json({
+          success: true,
+          count: 1,
+          jobs: [
+            {
+              _id: "rec-1",
+              title: "Node.js Intern",
+              company: "Acme",
+              location: "Remote",
+              matchPercentage: 100,
+            },
+          ],
+        })
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({
+          success: true,
+          count: 1,
+          applications: [
+            {
+              _id: "app-1",
+              status: "Shortlisted",
+              job: { _id: "j1", title: "Frontend Intern", company: "Beta" },
+            },
+          ],
+        })
+      )
+    );
 
     render(
       <MemoryRouter initialEntries={["/student"]}>
@@ -72,11 +102,14 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
     ).toBeInTheDocument();
     // 3 of 7 complete = 43%
     expect(screen.getByText(/Profile Completeness: 43%/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "43");
     expect(screen.getByText(/3 of 7 profile sections completed\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit profile" })).toHaveAttribute(
       "href",
       "/student/profile"
     );
+    expect(await screen.findByRole("link", { name: "Node.js Intern" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Frontend Intern" })).toBeInTheDocument();
   });
 
   it("validates profile fields and TagInput (trimming & deduplication) and saves updates", async () => {

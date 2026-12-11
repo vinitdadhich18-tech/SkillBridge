@@ -248,7 +248,13 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
               })
             );
         });
-      })
+      }),
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json({ success: true, count: 0, jobs: [] })
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({ success: true, count: 0, applications: [] })
+      )
     );
 
     render(
@@ -373,6 +379,12 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
           success: true,
           user: { _id: "r1", name: "Recruiter", email: "r@example.com", role: "recruiter" },
         })
+      ),
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json({ success: true, count: 0, jobs: [] })
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({ success: true, count: 0, applications: [] })
       )
     );
 

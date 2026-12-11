@@ -81,6 +81,15 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
             role: "student",
           },
         })
+      ),
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json(
+          { success: false, message: "Please add skills to your profile" },
+          { status: 400 }
+        )
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({ success: true, count: 0, applications: [] })
       )
     );
 

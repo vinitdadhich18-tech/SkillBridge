@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
@@ -155,7 +155,7 @@ describe("FE-07: Apply Form & Application History", () => {
     expect(
       await screen.findByRole("link", { name: "Backend Engineer" })
     ).toBeInTheDocument();
-    expect(screen.getByText("Applied")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("Applied")).toBeInTheDocument();
   });
 
   it("displays 409 already applied error on duplicate submission", async () => {
@@ -246,7 +246,7 @@ describe("FE-07: Apply Form & Application History", () => {
     expect(
       await screen.findByRole("heading", { name: "Job no longer available" })
     ).toBeInTheDocument();
-    expect(screen.getByText("Shortlisted")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("Shortlisted")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "View submitted resume" })
     ).toHaveAttribute("rel", "noopener noreferrer");
