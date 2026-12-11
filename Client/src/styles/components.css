@@ -1,0 +1,116 @@
+/* Phase 1 Foundation UI Primitives */
+
+.ui-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-xs);
+}
+
+.ui-card-muted {
+  background-color: var(--color-surface-muted);
+}
+
+.ui-card-dark {
+  background-color: var(--color-obsidian-2);
+  border-color: rgb(255 255 255 / 12%);
+  color: #ffffff;
+}
+
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  background-color: var(--color-surface-muted);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.ui-chip-lime {
+  background-color: var(--color-lime);
+  color: var(--color-on-lime);
+  border-color: transparent;
+}
+
+.ui-chip-success {
+  background-color: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: transparent;
+}
+
+.ui-chip-warning {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: transparent;
+}
+
+.ui-chip-danger {
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger);
+  border-color: transparent;
+}
+
+.ui-chip-info {
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
+  border-color: transparent;
+}
+
+.ui-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.ui-page-title {
+  margin: 0 0 var(--space-1);
+  font-size: clamp(1.75rem, 3vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+
+.ui-page-description {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.ui-page-action {
+  flex-shrink: 0;
+}
+
+.ui-skeleton {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-muted) 25%,
+    var(--color-border) 50%,
+    var(--color-surface-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ui-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton {
+    animation: none;
+  }
+}
