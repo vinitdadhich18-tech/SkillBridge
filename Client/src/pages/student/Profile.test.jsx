@@ -206,6 +206,7 @@ describe("FE-04: Student Dashboard, Profile Editing & File Uploads", () => {
         { timeout: 3500 }
       )
     ).toBeInTheDocument();
+    expect(await screen.findByText("No matching jobs found yet.")).toBeInTheDocument();
   });
 
   it("preserves form values and shows server error when profile update fails", async () => {

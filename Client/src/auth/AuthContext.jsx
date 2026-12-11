@@ -79,11 +79,18 @@ export function AuthProvider({ children }) {
     try {
       const data = await authApi.login(credentials);
       setStoredToken(data.token);
+      const profileData = await authApi.getProfile();
+      if (!profileData?.user) {
+        throw new Error("Unable to load user profile.");
+      }
+      const normalized = normalizeUser(profileData.user);
       setToken(data.token);
-      const normalized = normalizeUser(data.user);
       setUser(normalized);
       return normalized;
     } catch (err) {
+      clearStoredToken();
+      setToken(null);
+      setUser(null);
       setAuthError(err?.message || "Login failed");
       throw err;
     } finally {

@@ -105,7 +105,20 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
             role: "student",
           },
         });
-      })
+      }),
+      http.get("*/api/auth/profile", () =>
+        HttpResponse.json({
+          success: true,
+          user: {
+            _id: "u1",
+            name: "Alice Student",
+            email: "student@example.com",
+            role: "student",
+            bio: "CS senior",
+            skills: ["React", "Node.js"],
+          },
+        })
+      )
     );
 
     const { AuthProvider } = await import("./AuthContext.jsx");
@@ -131,6 +144,51 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
     expect(screen.getByTestId("user-role")).toHaveTextContent("student");
     expect(screen.getByTestId("user-name")).toHaveTextContent("Alice Student");
     expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBe("jwt-student-token");
+  });
+
+  it("clears token and keeps unauthenticated state if profile hydration fails during login", async () => {
+    server.use(
+      http.post("*/api/auth/login", () =>
+        HttpResponse.json({
+          success: true,
+          token: "jwt-student-token",
+          user: {
+            id: "u1",
+            name: "Alice Student",
+            email: "student@example.com",
+            role: "student",
+          },
+        })
+      ),
+      http.get("*/api/auth/profile", () =>
+        HttpResponse.json(
+          { success: false, message: "Profile service unavailable" },
+          { status: 500 }
+        )
+      )
+    );
+
+    const { AuthProvider } = await import("./AuthContext.jsx");
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <AuthProvider>
+          <AuthHarness />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Do Login" }).click();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("auth-error")).toHaveTextContent(
+        "Profile service unavailable"
+      );
+    });
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    expect(screen.getByTestId("token")).toHaveTextContent("");
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
   });
 
   it("handles login failure (401) without storing token or treating it as session expiry", async () => {

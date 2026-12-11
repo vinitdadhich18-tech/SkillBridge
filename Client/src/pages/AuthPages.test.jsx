@@ -82,6 +82,17 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
           },
         })
       ),
+      http.get("*/api/auth/profile", () =>
+        HttpResponse.json({
+          success: true,
+          user: {
+            _id: "s1",
+            name: "Alice",
+            email: "alice@example.com",
+            role: "student",
+          },
+        })
+      ),
       http.get("*/api/jobs/recommended", () =>
         HttpResponse.json(
           { success: false, message: "Please add skills to your profile" },
@@ -446,5 +457,117 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
         "Recruiter registration is not configured by the administrator. Please contact the SkillBridge team to request recruiter access."
       );
     });
+  });
+
+  it("hydrates complete student profile after logout and re-login without page reload", async () => {
+    const completedProfile = {
+      _id: "s1",
+      name: "Alice",
+      email: "alice@example.com",
+      role: "student",
+      bio: "Full-stack student",
+      college: "State University",
+      branch: "Computer Science",
+      graduationYear: 2026,
+      skills: ["React", "Node.js"],
+      resume: { url: "https://res.cloudinary.com/demo/raw/upload/resume.pdf" },
+      profilePicture: { url: "https://res.cloudinary.com/demo/image/upload/pic.png" },
+    };
+
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, "initial-jwt");
+
+    server.use(
+      http.get("*/api/auth/profile", () =>
+        HttpResponse.json({ success: true, user: completedProfile })
+      ),
+      http.post("*/api/auth/login", () =>
+        HttpResponse.json({
+          success: true,
+          token: "relogin-jwt",
+          user: {
+            id: "s1",
+            name: "Alice",
+            email: "alice@example.com",
+            role: "student",
+          },
+        })
+      ),
+      http.get("*/api/jobs/recommended", () =>
+        HttpResponse.json({ success: true, count: 0, jobs: [] })
+      ),
+      http.get("*/api/applications/my", () =>
+        HttpResponse.json({ success: true, count: 0, applications: [] })
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/student"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Profile Completeness: 100%" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Your profile is complete.")).toBeInTheDocument();
+
+    // Logout and log back in without a full page reload
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "alice@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Profile Completeness: 100%" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Your profile is complete.")).toBeInTheDocument();
+    expect(await screen.findByText("No matching jobs found yet.")).toBeInTheDocument();
+  });
+
+  it("stays on login page with error and clears token if profile hydration fails", async () => {
+    server.use(
+      http.post("*/api/auth/login", () =>
+        HttpResponse.json({
+          success: true,
+          token: "student-jwt",
+          user: {
+            id: "s1",
+            name: "Alice",
+            email: "alice@example.com",
+            role: "student",
+          },
+        })
+      ),
+      http.get("*/api/auth/profile", () =>
+        HttpResponse.json(
+          { success: false, message: "Could not load profile" },
+          { status: 500 }
+        )
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <App />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "alice@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load profile");
+    expect(screen.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
   });
 });
