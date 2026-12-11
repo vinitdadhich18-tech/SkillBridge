@@ -346,6 +346,17 @@
   background-color: var(--color-surface);
 }
 
+.form-field:has(.sr-only:focus-visible) .dropzone-label {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.not-found-card {
+  max-width: 520px;
+  margin: var(--space-7) auto;
+  text-align: center;
+}
+
 .dropzone-label.is-disabled {
   opacity: 0.6;
   cursor: not-allowed;
