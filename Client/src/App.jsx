@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { AuthProvider } from "./auth/AuthContext.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
-import Navbar from "./components/Navbar.jsx";
+import SiteHeader from "./components/layout/SiteHeader.jsx";
 import RouteManager from "./components/RouteManager.jsx";
 import AppRoutes from "./routes.jsx";
 
@@ -15,7 +15,7 @@ export default function App() {
           Skip to main content
         </a>
         <RouteManager contentRef={contentRef} />
-        <Navbar />
+        <SiteHeader />
         <div id="main-content" ref={contentRef} tabIndex={-1} className="main-region">
           <AppRoutes />
         </div>

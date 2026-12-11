@@ -80,7 +80,9 @@ describe("FE-02: API Client, AuthContext & Route Protection", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("heading", { name: "SkillBridge" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Find the role that fits your skills" })
+    ).toBeInTheDocument();
     expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
   });
 

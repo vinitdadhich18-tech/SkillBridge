@@ -31,7 +31,9 @@ describe("FE-03: Landing, Login, Signup & Role-Aware Navbar", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("heading", { name: "SkillBridge" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Find the role that fits your skills" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "For Students" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "For Recruiters" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute(
